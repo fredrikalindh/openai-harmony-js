@@ -23,10 +23,21 @@ bun run lint           # type-aware ESLint, zero warnings allowed
 bun run format:check
 bun run test           # Vitest with coverage thresholds
 bun run build          # emits dist/ from src/ only (tsconfig.build.json)
-bun run check:ratchets # fails if coverage thresholds dropped versus origin/main (or a ref you pass)
+bun run parity:render  # validates parity/*.json and regenerates parity/README.md
+bun run check:ratchets # fails if a ratchet moved the wrong way versus origin/main (or a ref you pass)
 ```
 
 CI runs all of the above on every pull request. Then, on Node 18, 20 and 22, it installs the packed tarball into an empty project, imports it by name and runs the tests.
+
+## Parity ledger
+
+`parity/` tracks every known difference from upstream as data. `test/parity-ledger.test.ts` validates it and checks that the generated README is current.
+
+- `gaps.json`: one plain-English sentence per gap between upstream and this package, with evidence (`seen` when observed by running code, `code` when found by reading code only) and a status. An id starts with its area's letter: `A` API surface, `R` rendering, `X` parsing, `S` streaming, `T` special tokens, `C` roles and channels, `F` tool schemas, `E` errors.
+- `divergences.json`: deliberate differences, either upstream bugs we fix (`U` ids, decision `fix`), upstream quirks we match on purpose (decision `match`), or JS-only features (`J` ids).
+- `README.md`: generated from the JSON by `bun run parity:render`; never edit it by hand.
+
+To close a gap, set its `status` to `closed` and list the tests that prove it as `test/<file>.test.ts > <it() or test() title>`, then run `bun run parity:render`. To implement a divergence, set its `status` to `implemented` with the tests that pin our behavior. Record a newly found gap under a new id as `open`.
 
 ## Rules the guardrails enforce
 
@@ -40,5 +51,7 @@ CI runs all of the above on every pull request. Then, on Node 18, 20 and 22, it 
 
 Ratchets only move one way. Raise a ratchet in the same pull request that earns it; never lower one to make CI pass.
 
-- Coverage thresholds in `coverage-thresholds.json` only go up (checked by `scripts/check-ratchets.mjs`, which fails if the base ref is missing rather than skipping the check).
+- Coverage thresholds in `coverage-thresholds.json` only go up.
+- Parity only improves: gaps and divergences are never deleted, and a closed gap or implemented divergence never goes back to open or planned. So the number of open gaps only shrinks, apart from newly recorded gaps.
+- `scripts/check-ratchets.ts` checks these against the pull request's base commit, and fails if that base ref is missing rather than skipping the check.
 - Lint warnings stay at zero (`--max-warnings 0`).

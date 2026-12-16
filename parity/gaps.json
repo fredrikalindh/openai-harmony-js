@@ -1,0 +1,318 @@
+{
+  "upstream": {
+    "repository": "https://github.com/openai/harmony",
+    "release": "v0.0.8",
+    "commit": "abd677f",
+    "python": "openai-harmony==0.0.8"
+  },
+  "gaps": [
+    {
+      "id": "A01",
+      "sentence": "Upstream works on integer token ids from the `o200k_harmony` vocabulary; this package works on an array of strings and has no notion of token ids.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "A02",
+      "sentence": "Upstream exposes `encode` (with `allowed_special` / `disallowed_special`), `decode`, `decode_utf8`, `decode_bytes`, `is_special_token` and `special_tokens_set`; this package has none of them.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "A03",
+      "sentence": "Upstream exposes `stop_tokens()` (`<|return|>`, `<|call|>`, `<|end|>`) and `stop_tokens_for_assistant_actions()` (`<|return|>`, `<|call|>`); this package has neither.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "A04",
+      "sentence": "Upstream messages have an author (role plus optional name), a recipient, one channel per message and a content type; this package's messages have only a role and per-chunk channels.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "A05",
+      "sentence": "Upstream has `SystemContent`, `DeveloperContent`, `ToolDescription`, `ToolNamespaceConfig` (with built-in `browser` and `python`), `ChannelConfig` and `ReasoningEffort`; this package has none of them.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "A06",
+      "sentence": "Upstream has builders `from_author_and_content`, `from_role_and_contents`, `adding_content`, `with_channel`, `with_recipient`, `with_content_type`, `Author.new` and the `SystemContent`/`DeveloperContent` fluent setters; this package has only `Message.fromRoleAndContent` and `Conversation.fromMessages`.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "A07",
+      "sentence": "Upstream's encoding name is `HarmonyGptOss` (Python enum member `HARMONY_GPT_OSS`); this package accepts only the string `\"HARMONY_GPT_OSS\"`.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "A08",
+      "sentence": "Upstream's encoding reports `name`, `tokenizer_name` (`o200k_harmony`), context size 1,048,576 and `max_message_tokens`; this package's encoding object has none of these.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "A09",
+      "sentence": "Upstream serializes messages and conversations to a fixed JSON shape (author fields flattened, single text content as a bare string, content `type` tags `text` / `system_content` / `developer_content`, reasoning effort as `\"Low\"`/`\"Medium\"`/`\"High\"`); this package has no serialization.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "A10",
+      "sentence": "This package's encoding facade ignores the `role` argument of `renderConversationForCompletion` and `parseMessagesFromCompletionTokens`.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "R01",
+      "sentence": "`renderConversation` emits invented payload strings (`text:message:hi`, `tool:ns:name:{json}`) instead of Harmony text, so `user: \"hi\"` renders as `<|start|>user<|message|>text:message:hi<|end|>`.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "R02",
+      "sentence": "Upstream's `render_conversation_for_completion` appends `<|start|>` plus the next-turn role; this package has no equivalent and its facade returns `[]` for an empty conversation.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "R03",
+      "sentence": "Upstream's `render_conversation_for_training` replaces the final `<|end|>` with `<|return|>` when the last message is an assistant `final`; this package has no equivalent.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "R04",
+      "sentence": "Upstream can render a single message (`render`) and a conversation without a next role (`render_conversation`, with a config); this package has only one whole-conversation renderer.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "R05",
+      "sentence": "Upstream renders the header as role (or the tool's name for tool messages), `:name` for named authors, ` to=<recipient>` (skipped for `all`), `<|channel|><channel>`, then the content type, with `<|constrain|>` emitted as a special token; this package renders only the role.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "R06",
+      "sentence": "Upstream ends an assistant message that has a recipient with `<|call|>` and every other message with `<|end|>`; this package always uses `<|end|>`.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "R07",
+      "sentence": "Upstream renders system content as identity, `Knowledge cutoff:`, `Current date:`, `Reasoning: <effort>`, a `# Tools` section and `# Valid channels: ...`, plus the \"Calls to these tools must go to the commentary channel: 'functions'.\" line when any developer message has function tools; this package cannot render a system message body.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "R08",
+      "sentence": "Upstream renders developer content as `# Instructions` followed by the instructions and a `# Tools` section; this package has no equivalent.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "R09",
+      "sentence": "Upstream converts each tool's JSON Schema to a TypeScript-like signature (objects, required vs optional, `oneOf`, `nullable`, string enums, array types, `integer` as `number`, title/description/examples/default comments); this package has no tool schema rendering.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "R10",
+      "sentence": "Upstream drops `analysis` messages by default (`auto_drop_analysis=True`) when the last assistant message is `final`; this package never drops anything.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "R11",
+      "sentence": "Upstream refuses `SystemContent` outside system messages, `DeveloperContent` outside developer messages and tool messages without an author name; this package has no such checks.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "R12",
+      "sentence": "This package supports custom delimiters, which upstream does not; with a fixed vocabulary the delimiters must be single special tokens, so the feature cannot survive the move to token ids.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "X01",
+      "sentence": "Upstream's `parse_messages_from_completion_tokens(tokens, role=None, strict=True)` parses token ids, optionally starting mid-header when `role` is given; this package has no token-id parser and no `role` or `strict` options.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "X02",
+      "sentence": "This package cannot parse real Harmony text: `<|start|>user<|message|>hi<|end|>` throws \"Unknown token prefix: hi\", and upstream's `test_streamable_parser.txt` fixture throws \"Content outside of a message\".",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "X03",
+      "sentence": "This package silently drops message bodies on channel-style input: an assistant tool call with `<|channel|>commentary to=functions.get_weather <|constrain|>json` parses to a message with empty content.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "X04",
+      "sentence": "Upstream extracts the channel, the `to=` recipient and the content type from the header, including `<|constrain|>` with no space before it and a channel placed before the recipient; this package extracts none of them.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "X05",
+      "sentence": "Upstream treats a header that starts with an unknown name followed by a recipient (for example `browser.search to=assistant`) as a tool message authored by that name; this package's tokenizer only reads `[a-z]` after `<|start|>`, so `browser.search` and `functions.x` break.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "X06",
+      "sentence": "This package's string tokenizer knows only `<|start|>`, `<|message|>` and `<|end|>`, so `<|return|>`, `<|call|>`, `<|constrain|>` and `<|channel|>` are treated as content or special-cased ad hoc.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "X07",
+      "sentence": "Upstream's non-strict mode (`strict=False`) recovers a message whose `<|message|>` token is missing, turning the header remainder into content; this package has no recovery mode.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "X08",
+      "sentence": "Upstream raises on a token other than `<|start|>` while expecting a new message and on end-of-stream inside a header; this package's error cases are unrelated to the real format.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "S01",
+      "sentence": "Upstream has a token-level `StreamableParser` with `process`, `process_eos`, `current_content`, `current_role`, `current_channel`, `current_recipient`, `current_content_type`, `last_content_delta`, `messages`, `tokens`, `state` (`ExpectStart` / `Header` / `Content`) and `state_data`; this package has none of it.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "S02",
+      "sentence": "Upstream buffers multi-byte UTF-8 split across tokens, emits U+FFFD for invalid bytes, never leaks bytes into the next message and flushes partial bytes at end-of-stream; this package has no byte-level handling.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "S03",
+      "sentence": "This package's `HarmonyStreamParser` lets stop tokens leak into text (`currentFinal` ends with `<|return|>`) and `isComplete` only compares counts of `<|start|>` and `<|end|>`, so a reply ending in `<|return|>` or `<|call|>` is never complete.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "S04",
+      "sentence": "This package's `HarmonyStreamParser` trims every segment and joins repeated segments of one channel with a newline, so it changes the model's text.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "S05",
+      "sentence": "`extractFinalContent` leaves `<|return|>` in the result and trims leading whitespace, which destroys indentation in code answers.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "S06",
+      "sentence": "`isHarmonyFormat` requires `<|channel|>`, so a valid user message string returns `false`.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "T01",
+      "sentence": "Upstream defines the `o200k_harmony` special tokens: `<|startoftext|>` 199998, `<|endoftext|>` 199999, `<|return|>` 200002, `<|constrain|>` 200003, `<|channel|>` 200005, `<|start|>` 200006, `<|end|>` 200007, `<|message|>` 200008, `<|call|>` 200012, and `<|reserved_N|>` for the remaining ids up to 201088; this package has no token table.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "T02",
+      "sentence": "Upstream's `encode` raises when text contains a special token that is not explicitly allowed (prompt-injection guard); this package has no such guard.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "T03",
+      "sentence": "Upstream decodes reserved token ids to their `<|reserved_N|>` names; this package has no decoder.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "C01",
+      "sentence": "Upstream channels are free strings on the message, by convention `analysis`, `commentary` and `final`; this package restricts chunk channels to an invented set (`message`, `reasoning`, `tool`, `function`, `error`) that the model never emits.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "C02",
+      "sentence": "Upstream tool messages are authored by the tool name (`functions.get_weather`, `browser.search`) with role `tool`; this package can only express the bare role `tool`.",
+      "evidence": "seen",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "F01",
+      "sentence": "Upstream ships the built-in `browser` namespace (`search`, `open`, `find`, with fixed description text) and `python` namespace; this package has neither.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "F02",
+      "sentence": "Upstream groups tools by namespace (`functions` for developer function tools) and renders each as `namespace X { type f = (_: {...}) => any; }`; this package represents a tool call only as an ad hoc `{namespace, name, arguments}` chunk.",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    },
+    {
+      "id": "E01",
+      "sentence": "Upstream raises a single `HarmonyError` with a message; this package has a `HarmonyError` with a `code` field, which is worth keeping, but none of its codes correspond to upstream failure cases (unknown role, missing tool name, misplaced system/developer content, unexpected token, EOS in header, disallowed special token, invalid UTF-8 in `decode_utf8`).",
+      "evidence": "code",
+      "status": "open",
+      "tests": []
+    }
+  ]
+}

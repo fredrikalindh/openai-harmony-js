@@ -1,0 +1,136 @@
+{
+  "divergences": [
+    {
+      "id": "U01",
+      "kind": "upstream-bug",
+      "subject": "A tool message without a recipient renders as `<|start|>functions.x<|message|>r<|end|>` but parsing it back fails with \"Unknown role: functions.x\".",
+      "evidence": "seen",
+      "decision": "fix",
+      "ours": "Parse an unknown header name as a tool author even without a recipient.",
+      "reason": "Upstream renders these messages but cannot parse them back.",
+      "status": "planned",
+      "tests": []
+    },
+    {
+      "id": "U02",
+      "kind": "upstream-bug",
+      "subject": "An author name on a non-tool role renders as `user:bob`, which parsing rejects as \"Unknown role: user:bob\".",
+      "evidence": "seen",
+      "decision": "fix",
+      "ours": "Parse `role:name` headers back into an author with a name.",
+      "reason": "Upstream renders these messages but cannot parse them back.",
+      "status": "planned",
+      "tests": []
+    },
+    {
+      "id": "U03",
+      "kind": "upstream-bug",
+      "subject": "An assistant message with recipient `all` omits ` to=all` but still ends with `<|call|>`, so it looks like a tool call with no target.",
+      "evidence": "seen",
+      "decision": "fix",
+      "ours": "Treat recipient `all` as no recipient, so the message ends with `<|end|>`.",
+      "reason": "A message to everyone is not a tool call.",
+      "status": "planned",
+      "tests": []
+    },
+    {
+      "id": "U04",
+      "kind": "upstream-quirk",
+      "subject": "`auto_drop_analysis` drops only `analysis` messages before the first `final`, so analysis from middle turns of a multi-turn conversation is kept; upstream's own `docs/format.md` says to drop previous chain of thought. Upstream has a test asserting the current behavior.",
+      "evidence": "seen",
+      "decision": "match",
+      "ours": "Match upstream's code byte for byte: drop analysis only before the first `final`.",
+      "reason": "User decision (2026-12-15): rendered prompts must match what upstream produces, not what its docs describe.",
+      "status": "planned",
+      "tests": []
+    },
+    {
+      "id": "U05",
+      "kind": "upstream-bug",
+      "subject": "Non-strict recovery of a missing `<|message|>` only works when an initial role is passed; with no role, the malformed message is silently dropped.",
+      "evidence": "code",
+      "decision": "fix",
+      "ours": "In non-strict mode, recover the malformed message or raise; never drop it silently.",
+      "reason": "Silent data loss.",
+      "status": "planned",
+      "tests": []
+    },
+    {
+      "id": "U06",
+      "kind": "upstream-bug",
+      "subject": "End-of-stream inside a header raises even in non-strict mode.",
+      "evidence": "seen",
+      "decision": "fix",
+      "ours": "Raise in strict mode as upstream does; in non-strict mode recover the partial header the same way as U05.",
+      "reason": "Non-strict mode should tolerate a truncated stream.",
+      "status": "planned",
+      "tests": []
+    },
+    {
+      "id": "U07",
+      "kind": "upstream-quirk",
+      "subject": "The JSON Schema renderer quotes string defaults except for enums, and uses three-space indentation for `oneOf` variants but four spaces for nested objects.",
+      "evidence": "code",
+      "decision": "match",
+      "ours": "Match upstream byte for byte.",
+      "reason": "Model prompts depend on these bytes.",
+      "status": "planned",
+      "tests": []
+    },
+    {
+      "id": "U08",
+      "kind": "upstream-unusable",
+      "subject": "Upstream's WASM build (its unpublished `@openai/harmony` JS package) cannot compile: `registry.rs` sets a `conversation_has_function_tools` field that `HarmonyEncoding` does not have and uses an unimported `AtomicBool`.",
+      "evidence": "code",
+      "decision": "avoid",
+      "ours": "Reach parity in pure TypeScript without upstream WASM.",
+      "reason": "Upstream WASM is unpublished and does not compile.",
+      "status": "planned",
+      "tests": []
+    },
+    {
+      "id": "J01",
+      "kind": "js-only",
+      "subject": "Custom delimiters (see R12).",
+      "evidence": "code",
+      "decision": "remove",
+      "ours": "Remove custom delimiters in 2.0.0.",
+      "reason": "Delimiters must be single vocabulary tokens once the package works on token ids.",
+      "status": "planned",
+      "tests": []
+    },
+    {
+      "id": "J02",
+      "kind": "js-only",
+      "subject": "String helpers `extractReasoningContent`, `extractFinalContent`, `extractCommentaryContent`, `isHarmonyFormat`, `tokenizeCompletionString`, `parseConversationFromString`.",
+      "evidence": "code",
+      "decision": "keep",
+      "ours": "Keep, rebuilt on the real tokenizer and parser, with S03–S06 fixed.",
+      "reason": "Useful for apps that receive decoded text.",
+      "status": "planned",
+      "tests": []
+    },
+    {
+      "id": "J03",
+      "kind": "js-only",
+      "subject": "String-level `HarmonyStreamParser` for text streams (for example OpenAI-compatible servers that return decoded text).",
+      "evidence": "code",
+      "decision": "keep",
+      "ours": "Keep, rebuilt on top of `StreamableParser` by encoding text chunks.",
+      "reason": "Useful for text streams from OpenAI-compatible servers.",
+      "status": "planned",
+      "tests": []
+    },
+    {
+      "id": "J04",
+      "kind": "js-only",
+      "subject": "`tryParseTokens` non-throwing variant and `HarmonyError.code`.",
+      "evidence": "code",
+      "decision": "keep",
+      "ours": "Keep and extend to the new parser.",
+      "reason": "Non-throwing parsing and machine-readable error codes are useful to JS callers.",
+      "status": "planned",
+      "tests": []
+    }
+  ]
+}
