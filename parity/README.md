@@ -4,7 +4,7 @@
 
 Upstream reference: [openai/harmony](https://github.com/openai/harmony) release `v0.0.8` (commit `abd677f`, Python `openai-harmony==0.0.8`).
 
-Open gaps: **39** of 44. Evidence `seen` means observed by running code; `code` means found by reading code only.
+Open gaps: **32** of 44. Evidence `seen` means observed by running code; `code` means found by reading code only.
 
 ## API surface
 
@@ -13,12 +13,12 @@ Open gaps: **39** of 44. Evidence `seen` means observed by running code; `code` 
 | A01 | Upstream works on integer token ids from the `o200k_harmony` vocabulary; this package works on an array of strings and has no notion of token ids. | seen | open | none |
 | A02 | Upstream exposes `encode` (with `allowed_special` / `disallowed_special`), `decode`, `decode_utf8`, `decode_bytes`, `is_special_token` and `special_tokens_set`; this package has none of them. | code | closed | `test/tokenizer.test.ts > encodes and decodes text to the same ids as upstream`<br>`test/tokenizer.test.ts > rejects invalid UTF-8 in decodeUtf8 but replaces it in decode` |
 | A03 | Upstream exposes `stop_tokens()` (`<\|return\|>`, `<\|call\|>`, `<\|end\|>`) and `stop_tokens_for_assistant_actions()` (`<\|return\|>`, `<\|call\|>`); this package has neither. | seen | closed | `test/tokenizer.test.ts > reports upstream's stop tokens` |
-| A04 | Upstream messages have an author (role plus optional name), a recipient, one channel per message and a content type; this package's messages have only a role and per-chunk channels. | code | open | none |
-| A05 | Upstream has `SystemContent`, `DeveloperContent`, `ToolDescription`, `ToolNamespaceConfig` (with built-in `browser` and `python`), `ChannelConfig` and `ReasoningEffort`; this package has none of them. | code | open | none |
-| A06 | Upstream has builders `from_author_and_content`, `from_role_and_contents`, `adding_content`, `with_channel`, `with_recipient`, `with_content_type`, `Author.new` and the `SystemContent`/`DeveloperContent` fluent setters; this package has only `Message.fromRoleAndContent` and `Conversation.fromMessages`. | code | open | none |
+| A04 | Upstream messages have an author (role plus optional name), a recipient, one channel per message and a content type; this package's messages have only a role and per-chunk channels. | code | closed | `test/chat.test.ts > reads and rewrites every conversation and message upstream recorded to the same JSON`<br>`test/chat.test.ts > builds the same JSON as upstream Python's builders` |
+| A05 | Upstream has `SystemContent`, `DeveloperContent`, `ToolDescription`, `ToolNamespaceConfig` (with built-in `browser` and `python`), `ChannelConfig` and `ReasoningEffort`; this package has none of them. | code | closed | `test/chat.test.ts > builds the same JSON as upstream Python's builders`<br>`test/chat.test.ts > ships upstream's built-in browser and python tool namespaces` |
+| A06 | Upstream has builders `from_author_and_content`, `from_role_and_contents`, `adding_content`, `with_channel`, `with_recipient`, `with_content_type`, `Author.new` and the `SystemContent`/`DeveloperContent` fluent setters; this package has only `Message.fromRoleAndContent` and `Conversation.fromMessages`. | code | closed | `test/chat.test.ts > builds the same JSON as upstream Python's builders`<br>`test/chat.test.ts > returns new objects from builders`<br>`test/chat.test.ts > is not changed by later changes to the inputs it was built from` |
 | A07 | Upstream's encoding name is `HarmonyGptOss` (Python enum member `HARMONY_GPT_OSS`); this package accepts only the string `"HARMONY_GPT_OSS"`. | code | open | none |
 | A08 | Upstream's encoding reports `name`, `tokenizer_name` (`o200k_harmony`), context size 1,048,576 and `max_message_tokens`; this package's encoding object has none of these. | code | open | none |
-| A09 | Upstream serializes messages and conversations to a fixed JSON shape (author fields flattened, single text content as a bare string, content `type` tags `text` / `system_content` / `developer_content`, reasoning effort as `"Low"`/`"Medium"`/`"High"`); this package has no serialization. | code | open | none |
+| A09 | Upstream serializes messages and conversations to a fixed JSON shape (author fields flattened, single text content as a bare string, content `type` tags `text` / `system_content` / `developer_content`, reasoning effort as `"Low"`/`"Medium"`/`"High"`); this package has no serialization. | code | closed | `test/chat.test.ts > reads and rewrites every conversation and message upstream recorded to the same JSON`<br>`test/chat.test.ts > accepts the Rust form with string content` |
 | A10 | This package's encoding facade ignores the `role` argument of `renderConversationForCompletion` and `parseMessagesFromCompletionTokens`. | seen | open | none |
 
 ## Encoding and rendering
@@ -74,14 +74,14 @@ Open gaps: **39** of 44. Evidence `seen` means observed by running code; `code` 
 
 | ID | Gap | Evidence | Status | Tests |
 |---|---|---|---|---|
-| C01 | Upstream channels are free strings on the message, by convention `analysis`, `commentary` and `final`; this package restricts chunk channels to an invented set (`message`, `reasoning`, `tool`, `function`, `error`) that the model never emits. | code | open | none |
-| C02 | Upstream tool messages are authored by the tool name (`functions.get_weather`, `browser.search`) with role `tool`; this package can only express the bare role `tool`. | seen | open | none |
+| C01 | Upstream channels are free strings on the message, by convention `analysis`, `commentary` and `final`; this package restricts chunk channels to an invented set (`message`, `reasoning`, `tool`, `function`, `error`) that the model never emits. | code | closed | `test/chat.test.ts > names tool authors after the tool and keeps channels as free strings` |
+| C02 | Upstream tool messages are authored by the tool name (`functions.get_weather`, `browser.search`) with role `tool`; this package can only express the bare role `tool`. | seen | closed | `test/chat.test.ts > names tool authors after the tool and keeps channels as free strings` |
 
 ## Tool and function schemas
 
 | ID | Gap | Evidence | Status | Tests |
 |---|---|---|---|---|
-| F01 | Upstream ships the built-in `browser` namespace (`search`, `open`, `find`, with fixed description text) and `python` namespace; this package has neither. | code | open | none |
+| F01 | Upstream ships the built-in `browser` namespace (`search`, `open`, `find`, with fixed description text) and `python` namespace; this package has neither. | code | closed | `test/chat.test.ts > ships upstream's built-in browser and python tool namespaces` |
 | F02 | Upstream groups tools by namespace (`functions` for developer function tools) and renders each as `namespace X { type f = (_: {...}) => any; }`; this package represents a tool call only as an ad hoc `{namespace, name, arguments}` chunk. | code | open | none |
 
 ## Errors
@@ -106,3 +106,4 @@ Open gaps: **39** of 44. Evidence `seen` means observed by running code; `code` 
 | J02 | js-only | String helpers `extractReasoningContent`, `extractFinalContent`, `extractCommentaryContent`, `isHarmonyFormat`, `tokenizeCompletionString`, `parseConversationFromString`. | code | keep | Keep, rebuilt on the real tokenizer and parser, with S03–S06 fixed. | Useful for apps that receive decoded text. | planned | none |
 | J03 | js-only | String-level `HarmonyStreamParser` for text streams (for example OpenAI-compatible servers that return decoded text). | code | keep | Keep, rebuilt on top of `StreamableParser` by encoding text chunks. | Useful for text streams from OpenAI-compatible servers. | planned | none |
 | J04 | js-only | `tryParseTokens` non-throwing variant and `HarmonyError.code`. | code | keep | Keep and extend to the new parser. | Non-throwing parsing and machine-readable error codes are useful to JS callers. | planned | none |
+| U09 | upstream-bug | Upstream Python's to_dict drops SystemContent fields that are None, and its from_dict then fills those missing fields with defaults, so a bare system message does not survive a round trip. | seen | fix | Read a missing or null system field as absent, as upstream's Rust core does when it renders that JSON. | JSON from upstream must read back to the same conversation and render identically. | implemented | `test/chat.test.ts > reads absent system fields as absent, like upstream's Rust core` |

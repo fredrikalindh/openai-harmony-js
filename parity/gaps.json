@@ -34,22 +34,32 @@
       "id": "A04",
       "sentence": "Upstream messages have an author (role plus optional name), a recipient, one channel per message and a content type; this package's messages have only a role and per-chunk channels.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/chat.test.ts > reads and rewrites every conversation and message upstream recorded to the same JSON",
+        "test/chat.test.ts > builds the same JSON as upstream Python's builders"
+      ]
     },
     {
       "id": "A05",
       "sentence": "Upstream has `SystemContent`, `DeveloperContent`, `ToolDescription`, `ToolNamespaceConfig` (with built-in `browser` and `python`), `ChannelConfig` and `ReasoningEffort`; this package has none of them.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/chat.test.ts > builds the same JSON as upstream Python's builders",
+        "test/chat.test.ts > ships upstream's built-in browser and python tool namespaces"
+      ]
     },
     {
       "id": "A06",
       "sentence": "Upstream has builders `from_author_and_content`, `from_role_and_contents`, `adding_content`, `with_channel`, `with_recipient`, `with_content_type`, `Author.new` and the `SystemContent`/`DeveloperContent` fluent setters; this package has only `Message.fromRoleAndContent` and `Conversation.fromMessages`.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/chat.test.ts > builds the same JSON as upstream Python's builders",
+        "test/chat.test.ts > returns new objects from builders",
+        "test/chat.test.ts > is not changed by later changes to the inputs it was built from"
+      ]
     },
     {
       "id": "A07",
@@ -69,8 +79,11 @@
       "id": "A09",
       "sentence": "Upstream serializes messages and conversations to a fixed JSON shape (author fields flattened, single text content as a bare string, content `type` tags `text` / `system_content` / `developer_content`, reasoning effort as `\"Low\"`/`\"Medium\"`/`\"High\"`); this package has no serialization.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/chat.test.ts > reads and rewrites every conversation and message upstream recorded to the same JSON",
+        "test/chat.test.ts > accepts the Rust form with string content"
+      ]
     },
     {
       "id": "A10",
@@ -286,22 +299,26 @@
       "id": "C01",
       "sentence": "Upstream channels are free strings on the message, by convention `analysis`, `commentary` and `final`; this package restricts chunk channels to an invented set (`message`, `reasoning`, `tool`, `function`, `error`) that the model never emits.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/chat.test.ts > names tool authors after the tool and keeps channels as free strings"
+      ]
     },
     {
       "id": "C02",
       "sentence": "Upstream tool messages are authored by the tool name (`functions.get_weather`, `browser.search`) with role `tool`; this package can only express the bare role `tool`.",
       "evidence": "seen",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/chat.test.ts > names tool authors after the tool and keeps channels as free strings"
+      ]
     },
     {
       "id": "F01",
       "sentence": "Upstream ships the built-in `browser` namespace (`search`, `open`, `find`, with fixed description text) and `python` namespace; this package has neither.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": ["test/chat.test.ts > ships upstream's built-in browser and python tool namespaces"]
     },
     {
       "id": "F02",

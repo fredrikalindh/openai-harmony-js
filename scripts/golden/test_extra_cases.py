@@ -20,6 +20,7 @@ from openai_harmony import (
     Role,
     StreamableParser,
     SystemContent,
+    TextContent,
     ToolDescription,
     ToolNamespaceConfig,
     load_harmony_encoding,
@@ -252,3 +253,52 @@ def test_tokenizer_unicode_edges():
     corpus = " ".join(samples)
     tokens = ENC.encode("<|start|>user<|message|>" + corpus + "<|end|>", allowed_special="all")
     ENC.decode_utf8(tokens)
+
+
+def test_data_model_conversation():
+    """Built with every builder; test/chat.test.ts rebuilds it and compares JSON with this recording."""
+    system = (
+        SystemContent.new()
+        .with_reasoning_effort(ReasoningEffort.HIGH)
+        .with_conversation_start_date("2025-06-28")
+        .with_browser_tool()
+        .with_python_tool()
+        .with_required_channels(["analysis", "final"])
+    )
+    developer = DeveloperContent.new().with_instructions("Always respond in riddles").with_function_tools(
+        [
+            ToolDescription.new("get_location", "Gets the location of the user."),
+            ToolDescription.new(
+                "get_current_weather",
+                "Gets the current weather.",
+                {
+                    "type": "object",
+                    "properties": {
+                        "location": {"type": "string"},
+                        "format": {"type": "string", "enum": ["celsius", "fahrenheit"], "default": "celsius"},
+                    },
+                    "required": ["location"],
+                },
+            ),
+        ]
+    )
+    convo = Conversation.from_messages(
+        [
+            Message.from_role_and_content(Role.SYSTEM, system),
+            Message.from_role_and_content(Role.DEVELOPER, developer),
+            Message.from_role_and_content(Role.USER, "What is the weather in Tokyo? 東京 🌧"),
+            Message.from_role_and_content(Role.ASSISTANT, '{"location": "Tokyo"}')
+            .with_channel("commentary")
+            .with_recipient("functions.get_current_weather")
+            .with_content_type("<|constrain|>json"),
+            Message.from_author_and_content(
+                Author.new(Role.TOOL, "functions.get_current_weather"), '{"temperature": 20}'
+            )
+            .with_recipient("assistant")
+            .with_channel("commentary"),
+            Message.from_role_and_contents(
+                Role.ASSISTANT, [TextContent(text="It is "), TextContent(text="20 degrees.")]
+            ).with_channel("final"),
+        ]
+    )
+    ENC.render_conversation(convo)

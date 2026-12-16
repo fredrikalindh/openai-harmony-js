@@ -131,6 +131,19 @@
       "reason": "Non-throwing parsing and machine-readable error codes are useful to JS callers.",
       "status": "planned",
       "tests": []
+    },
+    {
+      "id": "U09",
+      "kind": "upstream-bug",
+      "subject": "Upstream Python's to_dict drops SystemContent fields that are None, and its from_dict then fills those missing fields with defaults, so a bare system message does not survive a round trip.",
+      "evidence": "seen",
+      "decision": "fix",
+      "ours": "Read a missing or null system field as absent, as upstream's Rust core does when it renders that JSON.",
+      "reason": "JSON from upstream must read back to the same conversation and render identically.",
+      "status": "implemented",
+      "tests": [
+        "test/chat.test.ts > reads absent system fields as absent, like upstream's Rust core"
+      ]
     }
   ]
 }

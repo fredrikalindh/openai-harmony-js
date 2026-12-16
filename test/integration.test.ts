@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { legacyConversation, legacyMessage } from "./legacy-helpers";
 import {
-  Conversation,
   HarmonyStreamParser,
-  Message,
   extractFinalContent,
   extractReasoningContent,
   loadHarmonyEncoding,
@@ -16,10 +15,10 @@ describe("integration tests", () => {
   describe("complete workflow scenarios", () => {
     it("full conversation lifecycle with mixed content types", () => {
       // Create a complex conversation
-      const conversation = Conversation.fromMessages([
-        Message.fromRoleAndContent("system", "You are a helpful math tutor that shows your work."),
-        Message.fromRoleAndContent("user", "What's the derivative of x²?"),
-        Message.fromRoleAndContent("assistant", [
+      const conversation = legacyConversation([
+        legacyMessage("system", "You are a helpful math tutor that shows your work."),
+        legacyMessage("user", "What's the derivative of x²?"),
+        legacyMessage("assistant", [
           {
             type: "text",
             channel: "reasoning",
@@ -141,9 +140,9 @@ describe("integration tests", () => {
       // Simulate Python-style usage
       const enc = loadHarmonyEncoding("HARMONY_GPT_OSS");
 
-      const conversation = Conversation.fromMessages([
-        Message.fromRoleAndContent("system", "You are helpful."),
-        Message.fromRoleAndContent("user", "Hello!"),
+      const conversation = legacyConversation([
+        legacyMessage("system", "You are helpful."),
+        legacyMessage("user", "Hello!"),
       ]);
 
       const tokens = enc.renderConversationForCompletion(conversation, "assistant");
@@ -197,16 +196,16 @@ describe("integration tests", () => {
       const messages: HarmonyMessage[] = [];
       for (let i = 0; i < 50; i++) {
         // Reduced for test speed
-        messages.push(Message.fromRoleAndContent("user", `Question ${i}: What is ${i} + ${i}?`));
+        messages.push(legacyMessage("user", `Question ${i}: What is ${i} + ${i}?`));
         messages.push(
-          Message.fromRoleAndContent("assistant", [
+          legacyMessage("assistant", [
             { type: "text", channel: "reasoning", text: `I need to add ${i} + ${i}` },
             { type: "text", channel: "message", text: `${i} + ${i} = ${i * 2}` },
           ]),
         );
       }
 
-      const conversation = Conversation.fromMessages(messages);
+      const conversation = legacyConversation(messages);
 
       const start = Date.now();
       const tokens = renderConversation(conversation);
@@ -222,11 +221,11 @@ describe("integration tests", () => {
   describe("real-world usage patterns", () => {
     it("supports typical chatbot implementation pattern", () => {
       // 1. Build conversation history
-      const history = Conversation.fromMessages([
-        Message.fromRoleAndContent("system", "You are a helpful assistant."),
-        Message.fromRoleAndContent("user", "Hello!"),
-        Message.fromRoleAndContent("assistant", "Hi! How can I help you today?"),
-        Message.fromRoleAndContent("user", "What's 2+2?"),
+      const history = legacyConversation([
+        legacyMessage("system", "You are a helpful assistant."),
+        legacyMessage("user", "Hello!"),
+        legacyMessage("assistant", "Hi! How can I help you today?"),
+        legacyMessage("user", "What's 2+2?"),
       ]);
 
       // 2. Render for model completion
@@ -254,12 +253,12 @@ describe("integration tests", () => {
       expect(currentResult?.currentFinal).toBe("2 + 2 = 4");
 
       // 4. Create assistant message from streaming result
-      const assistantMessage = Message.fromRoleAndContent("assistant", [
+      const assistantMessage = legacyMessage("assistant", [
         { type: "text", channel: "reasoning", text: currentResult?.currentAnalysis ?? "" },
         { type: "text", channel: "message", text: currentResult?.currentFinal ?? "" },
       ]);
 
-      const updatedHistory = Conversation.fromMessages([...history.messages, assistantMessage]);
+      const updatedHistory = legacyConversation([...history.messages, assistantMessage]);
 
       expect(updatedHistory.messages).toHaveLength(5);
       expect(updatedHistory.messages[4]?.role).toBe("assistant");
@@ -267,9 +266,9 @@ describe("integration tests", () => {
 
     it("supports tool calling workflow", () => {
       // Build conversation with tool call
-      const conversation = Conversation.fromMessages([
-        Message.fromRoleAndContent("user", "Calculate 15 * 23 for me"),
-        Message.fromRoleAndContent("assistant", [
+      const conversation = legacyConversation([
+        legacyMessage("user", "Calculate 15 * 23 for me"),
+        legacyMessage("assistant", [
           { type: "text", channel: "reasoning", text: "I'll use the calculator tool" },
           {
             type: "tool_call",
@@ -281,8 +280,8 @@ describe("integration tests", () => {
             },
           },
         ]),
-        Message.fromRoleAndContent("tool", "345"), // Tool response
-        Message.fromRoleAndContent("assistant", "15 × 23 = 345"),
+        legacyMessage("tool", "345"), // Tool response
+        legacyMessage("assistant", "15 × 23 = 345"),
       ]);
 
       // Test full round trip

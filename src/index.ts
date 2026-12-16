@@ -15,6 +15,28 @@ import {
 } from "./tokenizer/index.js";
 
 export { HarmonyError } from "./errors.js";
+export {
+  Author,
+  ChannelConfig,
+  Conversation,
+  DeveloperContent,
+  Message,
+  ReasoningEffort,
+  Role,
+  SystemContent,
+  TextContent,
+  ToolDescription,
+  ToolNamespaceConfig,
+} from "./chat.js";
+export type {
+  Content,
+  DeveloperContentFields,
+  JsonObject,
+  JsonValue,
+  MessageFields,
+  SystemContentFields,
+  ToolNamespaces,
+} from "./chat.js";
 export type { EncodeOptions } from "./encoding.js";
 
 /**
@@ -485,36 +507,6 @@ export const AllRoles: readonly HarmonyRole[] = [
   "assistant",
   "tool",
 ];
-
-export const Message = {
-  /**
-   * Builds a `HarmonyMessage` from a role and content.
-   *
-   * @param role The message role.
-   * @param content Either a raw string, a single content chunk, or an array of chunks.
-   * @returns A `HarmonyMessage` instance.
-   */
-  fromRoleAndContent(
-    role: HarmonyRole,
-    content: string | HarmonyContentChunk | HarmonyContentChunk[],
-  ): HarmonyMessage {
-    const chunks: HarmonyContentChunk[] = Array.isArray(content)
-      ? content
-      : typeof content === "string"
-        ? [{ type: "text", channel: "message", text: content }]
-        : [content];
-    return { role, content: chunks };
-  },
-};
-
-export const Conversation = {
-  /**
-   * Builds a `HarmonyConversation` from an array of messages.
-   */
-  fromMessages(messages: HarmonyMessage[]): HarmonyConversation {
-    return { messages };
-  },
-};
 
 /**
  * Identifier for supported Harmony encodings.
