@@ -367,11 +367,15 @@ Upstream bugs fixed here:
 - **U05:** In non-strict mode, a message whose `<|message|>` token is missing is recovered even when no role was given. Upstream drops it silently.
 - **U06:** In non-strict mode, a stream that ends inside a message header is recovered the same way. Upstream raises.
 - **U09:** A system message read from upstream's JSON keeps its missing fields absent, so it renders as upstream's Rust core renders it. Upstream Python fills them with defaults.
+- **U10:** A header with a `<|constrain|>` content type and no recipient, such as `final <|constrain|>json`, parses with that content type and no recipient. Upstream reads the content type as the recipient.
+- **U11:** After an invalid UTF-8 sequence, the rest of that token's text arrives in the same `lastContentDelta`. Upstream holds it back, so text built from deltas can miss text the finished message has.
+- **U12:** An unknown token id inside a message reads as U+FFFD, and the text after it still arrives. Upstream turns the unknown id and everything after it in the message into one U+FFFD.
 
 Upstream quirks matched on purpose:
 
 - **U04:** Rendering drops `analysis` messages only before the first `final` message, as upstream's code does, though upstream's docs describe dropping all earlier reasoning.
 - **U07:** Tool parameter schemas render to upstream's exact TypeScript-like text, quirks included.
+- **U13:** A value that is not a token id, such as -1, 1.5 or 2^32, throws `INVALID_TOKEN` and leaves the parser unchanged, as upstream rejects it. 2.0.0 accepted these values silently and read them as U+FFFD.
 
 Platform differences:
 

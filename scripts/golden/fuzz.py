@@ -8,7 +8,9 @@ and writes test/fuzz/corpus.jsonl in the golden case format (test/golden/run.ts 
 
 Inputs avoid the differences this package records on purpose: recipient "all" (U03), integral
 floats (L01), integer-like property keys (L02), `role:name` headers (U02), and non-strict
-streams that hold more than one message or end inside a header (U05, U06). Unknown header names
+streams that hold more than one message or end inside a header (U05, U06). Streams where upstream
+reads a lone `<|constrain|>` header part as the recipient (U10) or meets an unknown id inside
+message content (U12) are left out after recording. Unknown header names
 stay in: upstream raises "Unknown role" on some, which this package fixes (U01); the replay
 checks those cases up to that step and that the package reads the header as a tool author.
 """
@@ -298,7 +300,25 @@ def stream_cases(r: random.Random) -> list[dict[str, Any]]:
         "args": {"tokens": tokens, "role": role_json, "strict": strict},
     }
     record(parse, lambda: ENC.parse_messages_from_completion_tokens(tokens, role, strict=strict))
+    if hits_fixed_parse(steps, role):
+        return []
     return [stream, parse]
+
+
+def hits_fixed_parse(steps: list[dict[str, Any]], role: h.Role | None) -> bool:
+    """Whether upstream read a lone `<|constrain|>` header part as the recipient (U10) or met an
+    unknown id inside message content (U12). Checked after recording, so the random draws and
+    every other case stay the same."""
+    state = "ExpectStart" if role is None else "Header"
+    for step in steps:
+        shot = step["snapshot"]
+        if step["token"] == UNKNOWN_TOKEN and state == "Content":
+            return True
+        recipient = shot["current_recipient"] or ""
+        if recipient.startswith("<|constrain|>") and shot["current_content_type"] is None:
+            return True
+        state = shot["state"]
+    return False
 
 
 def build() -> str:
@@ -307,9 +327,11 @@ def build() -> str:
     for i in range(RENDER_CASES):
         cases.append({"id": f"fuzz::render::{i}", **render_case(r)})
     for i in range(STREAM_CASES):
-        stream, parse = stream_cases(r)
-        cases.append({"id": f"fuzz::stream::{i}", **stream})
-        cases.append({"id": f"fuzz::parse::{i}", **parse})
+        pair = stream_cases(r)
+        if pair:
+            stream, parse = pair
+            cases.append({"id": f"fuzz::stream::{i}", **stream})
+            cases.append({"id": f"fuzz::parse::{i}", **parse})
     header = {"fuzz": {"seed": SEED, "package": f"openai-harmony=={version('openai-harmony')}"}}
     return "\n".join(
         json.dumps(item, ensure_ascii=False, separators=(",", ":")) for item in [header, *cases]

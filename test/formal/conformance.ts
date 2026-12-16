@@ -96,11 +96,24 @@ export function edgeOf(stream: Stream, step: TraceStep): string {
 }
 
 const lossy = new TextDecoder("utf-8", { ignoreBOM: true });
+const REPLACEMENT_BYTES = [0xef, 0xbf, 0xbd];
+
+/** A body's bytes, with an id that has no bytes read as U+FFFD (divergence U12). */
+function bodyBytes(tokens: number[]): Uint8Array {
+  return Uint8Array.from(
+    tokens.flatMap((token) => {
+      try {
+        return [...enc.decodeBytes([token])];
+      } catch {
+        return REPLACEMENT_BYTES;
+      }
+    }),
+  );
+}
 
 /**
  * The model carries no text, so this checks it on the real stream: every message a body's end
- * emits holds exactly the text of the tokens between its `<|message|>` and that end. Bodies with
- * an unknown token id are left to the differential fuzz corpus, which compares them with upstream.
+ * emits holds exactly the text of the tokens between its `<|message|>` and that end.
  */
 export function bodyProblems(
   stream: Stream,
@@ -115,13 +128,8 @@ export function bodyProblems(
     if (step.from.startsWith("Header") && step.to.startsWith("Content")) bodyStart = step.index + 1;
     if (step.from.startsWith("Content") && step.emitted === 1) {
       const content = messages[emittedSoFar]?.content[0];
-      let expected: string | undefined;
-      try {
-        expected = lossy.decode(enc.decodeBytes(stream.tokens.slice(bodyStart, step.index)));
-      } catch {
-        expected = undefined;
-      }
-      if (expected !== undefined && (content?.type !== "text" || content.text !== expected)) {
+      const expected = lossy.decode(bodyBytes(stream.tokens.slice(bodyStart, step.index)));
+      if (content?.type !== "text" || content.text !== expected) {
         problems.push(
           `${stream.source}: the message ended at token ${step.index} is not its body's text`,
         );
@@ -132,11 +140,20 @@ export function bodyProblems(
   return problems;
 }
 
+/**
+ * The tokens before the first value that is not a token id. The parser rejects such a value
+ * before taking any step (divergence U13), and the model reads only token ids.
+ */
+function tokenIdsOnly(values: number[]): number[] {
+  const firstBad = values.findIndex((v) => !Number.isInteger(v) || v < 0 || v > 0xffff_ffff);
+  return firstBad === -1 ? values : values.slice(0, firstBad);
+}
+
 function streamsFrom(cases: GoldenCase[], label: string): Stream[] {
   return cases.flatMap((c): Stream[] => {
     const source = `${label} ${c.id}`;
     if (c.kind === "stream") {
-      const tokens = c.steps.flatMap((s) => (s.token === "eos" ? [] : [s.token]));
+      const tokens = tokenIdsOnly(c.steps.flatMap((s) => (s.token === "eos" ? [] : [s.token])));
       return [{ source, role: c.role as Role | null, strict: c.strict, tokens }];
     }
     if (c.method !== "parse_messages_from_completion_tokens") return [];

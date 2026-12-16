@@ -55,6 +55,8 @@ type Event =
   | { kind: "other"; token: number };
 
 const REPLACEMENT = "\ufffd";
+const REPLACEMENT_BYTES = new TextEncoder().encode(REPLACEMENT);
+const MAX_TOKEN_ID = 0xffff_ffff;
 const CHANNEL_MARKER = "<|channel|>";
 const CONSTRAIN_MARKER = "<|constrain|>";
 
@@ -149,7 +151,11 @@ function parseHeaderStart(
   return { author: new Author(resolved, name), channel, parts };
 }
 
-/** Takes the recipient and content type off the end of the header parts, as upstream does. */
+/**
+ * Takes the recipient and content type off the end of the header parts, as upstream does, except
+ * that a lone `<|constrain|>` part is a content type with no recipient (divergence U10; upstream
+ * reads it as the recipient).
+ */
 function takeRecipientAndType(parts: string[]): {
   recipient: string | undefined;
   contentType: string | undefined;
@@ -158,7 +164,8 @@ function takeRecipientAndType(parts: string[]): {
   const last = parts.pop();
   if (last === undefined) return { recipient: undefined, contentType: undefined };
   if (last.startsWith("to=")) return { recipient: last.slice(3), contentType: undefined };
-  if (count === 1) return { recipient: last, contentType: undefined };
+  const lastIsConstrainedType = last.startsWith(CONSTRAIN_MARKER);
+  if (count === 1 && !lastIsConstrainedType) return { recipient: last, contentType: undefined };
   const raw = parts.pop();
   const recipient = raw?.startsWith("to=") === true ? raw.slice(3) : raw;
   return { recipient, contentType: last };
@@ -180,7 +187,6 @@ export class StreamableParser {
   private readonly allTokens: number[] = [];
   private readonly parsed: Message[] = [];
   private delta: string | undefined;
-  private undecodedTokens: number[] = [];
   private undecodedBytes: number[] = [];
 
   /**
@@ -207,8 +213,19 @@ export class StreamableParser {
     }
   }
 
-  /** Consumes one token. */
+  /**
+   * Consumes one token. An id that is not a whole number from 0 to 2^32 - 1 (upstream's `u32`)
+   * throws `INVALID_TOKEN` and changes nothing (divergence U13).
+   */
   process(token: number): this {
+    // Untyped JavaScript callers can pass any value.
+    const value: unknown = token;
+    const isTokenId = Number.isInteger(value) && token >= 0 && token <= MAX_TOKEN_ID;
+    if (!isTokenId) {
+      throw new HarmonyError("INVALID_TOKEN", `Invalid token id: ${String(value)}`, {
+        token: value,
+      });
+    }
     this.allTokens.push(token);
     this.handle(this.classify(token));
     return this;
@@ -353,72 +370,50 @@ export class StreamableParser {
   }
 
   private finishMessage(parsed: Header, contentTokens: readonly number[]): void {
-    let pendingText: string;
-    try {
-      pendingText = this.encoding.decodeUtf8(this.undecodedTokens);
-    } catch {
-      pendingText = REPLACEMENT;
-    }
-    const text =
-      this.encoding.decodeUtf8(contentTokens) + pendingText + decodeLossy(this.undecodedBytes);
+    const text = this.encoding.decodeUtf8(contentTokens) + decodeLossy(this.undecodedBytes);
     this.parsed.push(textMessage(parsed, text));
     this.currentState = { kind: "ExpectStart" };
     this.delta = undefined;
-    this.undecodedTokens = [];
     this.undecodedBytes = [];
   }
 
   /**
-   * Adds a token's bytes to the content once they form whole characters. Like upstream, each
-   * token resolves at most one invalid sequence into U+FFFD; bytes after it wait for the next
-   * token or the end of the message.
+   * Adds a token's bytes to the content once they form whole characters. Each invalid sequence
+   * becomes U+FFFD and decoding goes on past it, so only an incomplete character at the end waits
+   * for the next token (divergence U11; upstream holds back everything after the first invalid
+   * sequence). An id with no bytes reads as U+FFFD (divergence U12; upstream holds it, and every
+   * token after it, until the message ends). Each piece is re-encoded on its own, as upstream does.
    */
   private decodeContentToken(token: number, contentTokens: number[]): void {
-    this.undecodedTokens.push(token);
-    let bytes: Uint8Array;
+    let tokenBytes: Uint8Array;
     try {
-      bytes = this.encoding.decodeBytes(this.undecodedTokens);
+      tokenBytes = this.encoding.decodeBytes([token]);
     } catch {
-      // An unknown token id: keep it and wait, as upstream does.
-      this.delta = undefined;
-      return;
+      tokenBytes = REPLACEMENT_BYTES;
     }
-    for (const byte of bytes) this.undecodedBytes.push(byte);
-    const appendText = (text: string) => {
+    let rest = [...this.undecodedBytes, ...tokenBytes];
+    let delta = "";
+    const append = (text: string) => {
       for (const id of this.encoding.encodeOrdinary(text)) contentTokens.push(id);
+      delta += text;
     };
-    const check = checkUtf8(this.undecodedBytes);
-    switch (check.kind) {
-      case "valid": {
-        const text = decodeLossy(this.undecodedBytes);
-        appendText(text);
-        this.delta = text;
-        this.undecodedBytes = [];
+    for (;;) {
+      const check = checkUtf8(rest);
+      if (check.kind === "valid") {
+        if (rest.length > 0) append(decodeLossy(rest));
+        rest = [];
         break;
       }
-      case "incomplete":
-      case "invalid": {
-        let delta = "";
-        if (check.validUpTo > 0) {
-          const valid = decodeLossy(this.undecodedBytes.slice(0, check.validUpTo));
-          appendText(valid);
-          delta += valid;
-          this.undecodedBytes = this.undecodedBytes.slice(check.validUpTo);
-        }
-        if (check.kind === "invalid") {
-          appendText(REPLACEMENT);
-          delta += REPLACEMENT;
-          this.undecodedBytes = this.undecodedBytes.slice(check.errorLen);
-        } else {
-          this.delta = undefined;
-        }
-        if (delta !== "") this.delta = delta;
+      if (check.validUpTo > 0) append(decodeLossy(rest.slice(0, check.validUpTo)));
+      if (check.kind === "incomplete") {
+        rest = rest.slice(check.validUpTo);
         break;
       }
-      default:
-        unreachable(check, "UTF-8 check");
+      append(REPLACEMENT);
+      rest = rest.slice(check.validUpTo + check.errorLen);
     }
-    this.undecodedTokens = [];
+    this.undecodedBytes = rest;
+    this.delta = delta === "" ? undefined : delta;
   }
 
   /** The text of the message in progress so far. */

@@ -441,3 +441,28 @@ def test_long_pieces():
     for text in texts:
         ENC.encode(text, allowed_special="all")
     ENC.render(Message.from_role_and_content(Role.USER, "before" + " " * 2000 + "after"))
+
+
+def test_divergence_constrained_type_without_recipient():  # U10, upstream PR #144
+    tokens = text_tokens(
+        '<|start|>assistant<|channel|>final <|constrain|>json<|message|>{"result":true}<|return|>'
+    )
+    stream(tokens, role=None)
+    try_call(ENC.parse_messages_from_completion_tokens, tokens, None)
+
+
+def test_divergence_delta_after_invalid_utf8():  # U11, upstream PR #162
+    head = text_tokens("<|start|>assistant<|message|>")
+    stream(head + [9552] + ENC.encode("Hi") + text_tokens("<|end|>"), role=None)
+
+
+def test_divergence_unknown_token_in_content():  # U12
+    head = text_tokens("<|start|>assistant<|message|>")
+    hi = ENC.encode("Hi")
+    stream(head + hi + [300_000] + hi + hi + text_tokens("<|end|>"), role=None)
+
+
+def test_invalid_token_ids():  # U13: upstream's binding rejects ids that are not a u32
+    head = text_tokens("<|start|>assistant<|message|>")
+    for bad in [-1, 2**32, 1.5]:
+        stream(head + [bad], role=None)
