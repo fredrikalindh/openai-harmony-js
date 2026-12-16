@@ -32,6 +32,7 @@ bun run build          # emits dist/ from src/ only (tsconfig.build.json)
 bun run parity:render  # validates parity/*.json and regenerates parity/README.md
 bun run golden:record  # re-records test/golden/cases.jsonl from upstream Python (golden:check compares)
 bun run fuzz:record    # regenerates test/fuzz/corpus.jsonl from upstream Python (fuzz:check compares)
+bun run formal:record  # model-checks spec/StreamableParser.tla with TLC and rewrites spec/edges.txt (formal:check compares; needs Java 11+)
 bun run check:ratchets # fails if a ratchet moved the wrong way versus origin/main (or a ref you pass)
 ```
 
@@ -46,6 +47,14 @@ CI runs all of the above on every pull request. Then, on Node 18, 20 and 22, it 
 - `README.md`: generated from the JSON by `bun run parity:render`; never edit it by hand.
 
 To close a gap, set its `status` to `closed` and list the tests that prove it as `test/<file>.test.ts > <it() or test() title>`, then run `bun run parity:render`. To implement a divergence, set its `status` to `implemented` with the tests that pin our behavior. Record a newly found gap under a new id as `open`.
+
+## Formal model of the streaming parser
+
+`spec/StreamableParser.tla` models `src/parser.ts` as a finite state machine over token classes (`start`, `message`, `stop`, `other`) and the end of the stream, which may come after any token, in strict and non-strict mode, with and without an initial role. TLC explores its whole state graph, so the invariants and the termination property in `spec/StreamableParser.cfg` hold for streams of every length (`bun run formal:check`, run in CI). What a header's text says is not modelled: whether it parses and whether a malformed one holds a message are choices the model allows only where the code can make them.
+
+- Each model step records an `edge`: position, token class, next position, messages emitted, error. `spec/edges.txt` is the set of edges the model allows, written by `bun run formal:record`.
+- `test/formal.test.ts` replays the TypeScript parser on the golden and fuzz streams and on every stream of up to 5 tokens over one token for each way a token can change the parser's step. Each step must be a model edge, and every model edge must occur, so the model and the code agree on these abstract steps in both directions. It also checks what the model leaves out: each message holds exactly the text between its `<|message|>` and its end. Header semantics (author, channel, recipient) are covered by the golden and fuzz cases.
+- When the parser's behavior changes on purpose, change the spec first, run `bun run formal:record`, then make the conformance test pass.
 
 ## Golden cases from upstream
 

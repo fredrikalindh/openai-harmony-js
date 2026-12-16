@@ -33,6 +33,8 @@
     "golden:check": "python3 scripts/golden/generate.py --check",
     "fuzz:record": "python3 scripts/golden/fuzz.py",
     "fuzz:check": "python3 scripts/golden/fuzz.py --check",
+    "formal:record": "bun scripts/formal/tlc.ts",
+    "formal:check": "bun scripts/formal/tlc.ts --check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepack": "npm run build && npm run test",
