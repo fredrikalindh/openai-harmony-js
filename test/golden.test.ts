@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { isImplemented, loadGolden, runCase, UPSTREAM_METHODS } from "./golden/run";
 import { packageSubject } from "./golden/subject";
 import { workingTreeReader } from "../scripts/lib/files";
-import { parseLedger } from "../scripts/lib/parity-ledger";
+import { loadLedger } from "../scripts/lib/parity-ledger";
 
 function readJson(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`./golden/${name}`, import.meta.url), "utf8"));
@@ -24,12 +24,9 @@ describe("golden cases recorded from upstream openai_harmony", () => {
   });
 
   it("lists only implemented cases that wait on an open gap or a divergence", () => {
-    const ledger = parseLedger(workingTreeReader);
-    if (!ledger.ok) throw new Error(ledger.problems.join("\n"));
-    const openGaps = new Set(
-      ledger.ledger.gaps.filter((g) => g.status === "open").map((g) => g.id),
-    );
-    const divergences = new Set(ledger.ledger.divergences.map((d) => d.id));
+    const ledger = loadLedger(workingTreeReader);
+    const openGaps = new Set(ledger.gaps.filter((g) => g.status === "open").map((g) => g.id));
+    const divergences = new Set(ledger.divergences.map((d) => d.id));
     const byId = new Map(cases.map((c) => [c.id, c]));
     const problems: string[] = [];
     for (const [caseId, ids] of Object.entries(expectedFailures)) {

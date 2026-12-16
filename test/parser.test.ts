@@ -1,3 +1,6 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { thrown } from "./harmony-error";
@@ -12,6 +15,12 @@ import {
   StreamableParser,
   loadHarmonyEncoding,
 } from "../src/index";
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? sourceFiles(join(dir, entry.name)) : [join(dir, entry.name)],
+  );
+}
 
 const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
 const tokens = (text: string) => enc.encode(text, { allowedSpecial: "all" });
@@ -230,14 +239,13 @@ describe("HarmonyGptOss parser", () => {
   });
 
   it("has no 1.x string format or custom delimiters", () => {
-    for (const name of [
-      "renderConversation",
-      "parseTokens",
-      "createParser",
-      "tokenizeCompletionString",
-    ]) {
+    for (const name of ["renderConversation", "parseTokens", "createParser"]) {
       expect(Object.keys(harmony)).not.toContain(name);
     }
+    const delimiters = sourceFiles(fileURLToPath(new URL("../src", import.meta.url))).filter(
+      (file) => /delimiter/i.test(readFileSync(file, "utf8")),
+    );
+    expect(delimiters).toEqual([]);
   });
 
   it("parses a tool message without a recipient", () => {

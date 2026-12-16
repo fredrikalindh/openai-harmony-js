@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Run from an empty project that installed the packed tarball: checks what a consumer gets.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
@@ -9,6 +9,20 @@ const require = createRequire(join(process.cwd(), "index.js"));
 const pkgPath = require.resolve("openai-harmony-js/package.json");
 const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
 assert.ok(existsSync(join(dirname(pkgPath), pkg.types)), `types file ${pkg.types} is not packed`);
+for (const field of [
+  "dependencies",
+  "peerDependencies",
+  "optionalDependencies",
+  "bundledDependencies",
+]) {
+  assert.deepEqual(pkg[field] ?? {}, {}, `the package must have no ${field}`);
+}
+const packed = readdirSync(dirname(pkgPath), { recursive: true }).map(String);
+assert.deepEqual(
+  packed.filter((file) => file.endsWith(".wasm")),
+  [],
+  "the package must ship no WebAssembly",
+);
 
 const mod = await import("openai-harmony-js");
 const conversation = mod.Conversation.fromMessages([

@@ -1,11 +1,16 @@
-// Validates the parity ledger and writes parity/README.md from it.
+// Validates the parity ledger and writes parity/README.md and the README's differences from it.
 // Usage: bun scripts/render-parity.ts
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { REPO_ROOT, workingTreeReader } from "./lib/files";
 import { parseLedger } from "./lib/parity-ledger";
-import { LEDGER_README, renderLedgerMarkdown } from "./lib/render-ledger";
+import {
+  LEDGER_README,
+  PACKAGE_README,
+  renderLedgerMarkdown,
+  withReadmeDifferences,
+} from "./lib/render-ledger";
 
 const result = parseLedger(workingTreeReader);
 if (!result.ok) {
@@ -13,4 +18,6 @@ if (!result.ok) {
   process.exit(1);
 }
 writeFileSync(join(REPO_ROOT, LEDGER_README), renderLedgerMarkdown(result.ledger));
-console.log(`parity: wrote ${LEDGER_README}`);
+const readmePath = join(REPO_ROOT, PACKAGE_README);
+writeFileSync(readmePath, withReadmeDifferences(readFileSync(readmePath, "utf8"), result.ledger));
+console.log(`parity: wrote ${LEDGER_README} and the differences in ${PACKAGE_README}`);

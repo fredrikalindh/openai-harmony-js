@@ -3,6 +3,7 @@
     {
       "id": "U01",
       "kind": "upstream-bug",
+      "summary": "A tool's reply that names no recipient parses back as a tool message. Upstream renders such messages but raises \"Unknown role\" when parsing them.",
       "subject": "A tool message without a recipient renders as `<|start|>functions.x<|message|>r<|end|>` but parsing it back fails with \"Unknown role: functions.x\".",
       "evidence": "seen",
       "decision": "fix",
@@ -17,6 +18,7 @@
     {
       "id": "U02",
       "kind": "upstream-bug",
+      "summary": "A named author such as `user:bob` parses back into role `user` with name `bob`. Upstream raises \"Unknown role\".",
       "subject": "An author name on a non-tool role renders as `user:bob`, which parsing rejects as \"Unknown role: user:bob\".",
       "evidence": "seen",
       "decision": "fix",
@@ -28,6 +30,7 @@
     {
       "id": "U03",
       "kind": "upstream-bug",
+      "summary": "An assistant message to recipient `all` ends with `<|end|>`. Upstream ends it with `<|call|>`, which makes it look like a tool call.",
       "subject": "An assistant message with recipient `all` omits ` to=all` but still ends with `<|call|>`, so it looks like a tool call with no target.",
       "evidence": "seen",
       "decision": "fix",
@@ -39,6 +42,7 @@
     {
       "id": "U04",
       "kind": "upstream-quirk",
+      "summary": "Rendering drops `analysis` messages only before the first `final` message, as upstream's code does, though upstream's docs describe dropping all earlier reasoning.",
       "subject": "`auto_drop_analysis` drops only `analysis` messages before the first `final`, so analysis from middle turns of a multi-turn conversation is kept; upstream's own `docs/format.md` says to drop previous chain of thought. Upstream has a test asserting the current behavior.",
       "evidence": "seen",
       "decision": "match",
@@ -52,6 +56,7 @@
     {
       "id": "U05",
       "kind": "upstream-bug",
+      "summary": "In non-strict mode, a message whose `<|message|>` token is missing is recovered even when no role was given. Upstream drops it silently.",
       "subject": "Non-strict recovery of a missing `<|message|>` only works when an initial role is passed; with no role, the malformed message is silently dropped.",
       "evidence": "code",
       "decision": "fix",
@@ -65,6 +70,7 @@
     {
       "id": "U06",
       "kind": "upstream-bug",
+      "summary": "In non-strict mode, a stream that ends inside a message header is recovered the same way. Upstream raises.",
       "subject": "End-of-stream inside a header raises even in non-strict mode.",
       "evidence": "seen",
       "decision": "fix",
@@ -78,6 +84,7 @@
     {
       "id": "U07",
       "kind": "upstream-quirk",
+      "summary": "Tool parameter schemas render to upstream's exact TypeScript-like text, quirks included.",
       "subject": "The JSON Schema renderer quotes string defaults except for enums, and uses three-space indentation for `oneOf` variants but four spaces for nested objects.",
       "evidence": "code",
       "decision": "match",
@@ -91,13 +98,16 @@
     {
       "id": "U08",
       "kind": "upstream-unusable",
+      "summary": "The package is plain TypeScript with no runtime dependencies. Upstream's WebAssembly build is unpublished and does not compile.",
       "subject": "Upstream's WASM build (its unpublished `@openai/harmony` JS package) cannot compile: `registry.rs` sets a `conversation_has_function_tools` field that `HarmonyEncoding` does not have and uses an unimported `AtomicBool`.",
       "evidence": "code",
       "decision": "avoid",
       "ours": "Reach parity in pure TypeScript without upstream WASM.",
       "reason": "Upstream WASM is unpublished and does not compile.",
-      "status": "planned",
-      "tests": []
+      "status": "implemented",
+      "tests": [
+        "test/package.test.ts > is plain TypeScript with no runtime dependencies or WebAssembly"
+      ]
     },
     {
       "id": "J01",
@@ -107,8 +117,8 @@
       "decision": "remove",
       "ours": "Remove custom delimiters in 2.0.0.",
       "reason": "Delimiters must be single vocabulary tokens once the package works on token ids.",
-      "status": "planned",
-      "tests": []
+      "status": "implemented",
+      "tests": ["test/parser.test.ts > has no 1.x string format or custom delimiters"]
     },
     {
       "id": "J02",
@@ -146,6 +156,7 @@
     {
       "id": "U09",
       "kind": "upstream-bug",
+      "summary": "A system message read from upstream's JSON keeps its missing fields absent, so it renders as upstream's Rust core renders it. Upstream Python fills them with defaults.",
       "subject": "Upstream Python's to_dict drops SystemContent fields that are None, and its from_dict then fills those missing fields with defaults, so a bare system message does not survive a round trip.",
       "evidence": "seen",
       "decision": "fix",
@@ -159,6 +170,7 @@
     {
       "id": "L01",
       "kind": "js-limitation",
+      "summary": "A JavaScript number cannot tell `1.0` from `1`, so a whole-number schema default renders as `1` where upstream may render `1.0`.",
       "subject": "Upstream prints a schema default of 1.0 as 1.0 and of 1 as 1, because its JSON keeps integers and floats apart.",
       "evidence": "seen",
       "decision": "accept",
@@ -172,6 +184,7 @@
     {
       "id": "L02",
       "kind": "js-limitation",
+      "summary": "JavaScript objects put integer-like keys first, so a schema property named `\"10\"` renders before the others.",
       "subject": "Upstream renders schema properties in the order they were written, including integer-like keys such as \"10\".",
       "evidence": "seen",
       "decision": "accept",

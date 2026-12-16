@@ -55,6 +55,8 @@ export type Gap = {
 export type Divergence = {
   id: string;
   kind: DivergenceKind;
+  /** What a library user should know; the README lists it for every implemented non-JS-only entry. */
+  summary?: string;
   subject: string;
   evidence: Evidence;
   decision: DivergenceDecision;
@@ -208,6 +210,13 @@ export function parseLedger(read: FileReader): ParseResult {
       if (!raw["id"].startsWith(prefix)) {
         problems.push(`${raw["id"]}: ${raw["kind"]} entries use "${prefix}" ids`);
       }
+      const summary = raw["summary"];
+      if (
+        summary !== undefined &&
+        (typeof summary !== "string" || !/\S.*\.$/s.test(summary.trim()))
+      ) {
+        problems.push(`${raw["id"]}: summary must be text for library users ending with a period`);
+      }
     }
   });
 
@@ -228,4 +237,11 @@ export function parseLedger(read: FileReader): ParseResult {
       divergences: divergences as Divergence[],
     },
   };
+}
+
+/** Reads the ledger, throwing with every problem when it is invalid. */
+export function loadLedger(read: FileReader): Ledger {
+  const result = parseLedger(read);
+  if (!result.ok) throw new Error(result.problems.join("\n"));
+  return result.ledger;
 }

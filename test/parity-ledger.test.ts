@@ -10,8 +10,18 @@ import {
   type LedgerFixture,
 } from "./fixtures/ledger";
 import { workingTreeReader } from "../scripts/lib/files";
-import { parseLedger, testTitles, type ParseResult } from "../scripts/lib/parity-ledger";
-import { LEDGER_README, renderLedgerMarkdown } from "../scripts/lib/render-ledger";
+import {
+  loadLedger,
+  parseLedger,
+  testTitles,
+  type ParseResult,
+} from "../scripts/lib/parity-ledger";
+import {
+  LEDGER_README,
+  PACKAGE_README,
+  renderLedgerMarkdown,
+  withReadmeDifferences,
+} from "../scripts/lib/render-ledger";
 
 function problems(fixture: LedgerFixture): string[] {
   const result: ParseResult = parseLedger(ledgerFiles(fixture));
@@ -25,9 +35,16 @@ describe("parity ledger", () => {
   });
 
   it("has an up-to-date generated README", () => {
-    const result = parseLedger(workingTreeReader);
-    if (!result.ok) throw new Error(result.problems.join("\n"));
-    expect(workingTreeReader(LEDGER_README)).toBe(renderLedgerMarkdown(result.ledger));
+    const ledger = loadLedger(workingTreeReader);
+    expect(workingTreeReader(LEDGER_README)).toBe(renderLedgerMarkdown(ledger));
+    const readme = workingTreeReader(PACKAGE_README) ?? "";
+    expect(readme).toBe(withReadmeDifferences(readme, ledger));
+    for (const d of ledger.divergences.filter(
+      (x) => x.kind !== "js-only" && x.status === "implemented",
+    )) {
+      expect(d.summary, `${d.id} needs a summary`).toBeDefined();
+      expect(readme).toContain(`**${d.id}:** ${d.summary ?? ""}`);
+    }
   });
 
   it("finds it() and test() titles but not describe titles or comments", () => {
