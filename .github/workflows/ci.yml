@@ -99,6 +99,12 @@ jobs:
           npm install --no-audit --no-fund "$RUNNER_TEMP"/openai-harmony-js-*.tgz
           node smoke-dist.mjs
 
+      - name: Type-check and run the docs' code examples against the packed package
+        if: matrix.node == 22
+        run: |
+          cd "$RUNNER_TEMP/consumer"
+          node "$GITHUB_WORKSPACE/scripts/docs/check-examples.mjs"
+
       - name: Test on this Node version
         run: node node_modules/vitest/vitest.mjs run
 

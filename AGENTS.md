@@ -4,7 +4,7 @@ Guidance for agents and contributors working on `openai-harmony-js`.
 
 ## Direction
 
-This package is being rewritten as 2.0.0 to mirror upstream [openai/harmony](https://github.com/openai/harmony) (Rust core and Python bindings, reference release `v0.0.8`). The 2.0.0 API works on integer token ids from the `o200k_harmony` vocabulary, which is vendored into this repository: do not add a tokenizer dependency. Custom delimiters are gone; the text helpers in `src/strings.ts` (`extract*`, `isHarmonyFormat`, `HarmonyStreamParser`, `parseConversationFromString`) are built on the real tokenizer and `StreamableParser`.
+This package is 2.0.0, a rebuild that mirrors upstream [openai/harmony](https://github.com/openai/harmony) (Rust core and Python bindings, reference release `v0.0.8`). The API works on integer token ids from the `o200k_harmony` vocabulary, which is vendored into this repository: do not add a tokenizer dependency. Custom delimiters are gone; the text helpers in `src/strings.ts` (`extract*`, `isHarmonyFormat`, `HarmonyStreamParser`, `parseConversationFromString`) are built on the real tokenizer and `StreamableParser`.
 
 ## Vendored vocabulary
 
@@ -33,10 +33,11 @@ bun run parity:render  # validates parity/*.json and regenerates parity/README.m
 bun run golden:record  # re-records test/golden/cases.jsonl from upstream Python (golden:check compares)
 bun run fuzz:record    # regenerates test/fuzz/corpus.jsonl from upstream Python (fuzz:check compares)
 bun run formal:record  # model-checks spec/StreamableParser.tla with TLC and rewrites spec/edges.txt (formal:check compares; needs Java 11+)
+bun run docs:examples  # runs every code example in README.md and docs/migration-2.0.md against the packed package (--update rewrites their outputs; needs Node 22.18+)
 bun run check:ratchets # fails if a ratchet moved the wrong way versus origin/main (or a ref you pass)
 ```
 
-CI runs all of the above on every pull request. Then, on Node 18, 20 and 22, it installs the packed tarball into an empty project, imports it by name and runs the tests.
+CI runs these checks on every pull request (the docs examples through `scripts/docs/check-examples.mjs` on Node 22). On Node 18, 20 and 22 it also installs the packed tarball into an empty project, imports it by name and runs the tests.
 
 ## Parity ledger
 
@@ -47,6 +48,13 @@ CI runs all of the above on every pull request. Then, on Node 18, 20 and 22, it 
 - `README.md`: generated from the JSON by `bun run parity:render`; never edit it by hand.
 
 To close a gap, set its `status` to `closed` and list the tests that prove it as `test/<file>.test.ts > <it() or test() title>`, then run `bun run parity:render`. To implement a divergence, set its `status` to `implemented` with the tests that pin our behavior. Record a newly found gap under a new id as `open`.
+
+## Docs and releases
+
+- Every ` ```ts ` block in `README.md` and `docs/migration-2.0.md` is a complete program, followed by a ` ```text ` block with exactly what it prints. CI runs them against the packed package (Node 22). After changing behavior or an example, run `bun run docs:examples --update` and read the new outputs before committing.
+- The README's "Upstream parity" block is generated from `parity/divergences.json`; edit the ledger and run `bun run parity:render`.
+- Record user-facing changes in `CHANGELOG.md`. Publishing to npm and tagging releases need the maintainer's go-ahead.
+- Dependabot opens a PR when upstream releases a new `openai-harmony`. On it: update the ledger's `upstream` block in `parity/gaps.json` (a test requires it to match the pin), re-record the golden cases and the fuzz corpus, and work through the differences in the ledger.
 
 ## Formal model of the streaming parser
 

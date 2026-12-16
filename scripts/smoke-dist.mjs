@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Run from an empty project that installed the packed tarball: checks what a consumer gets.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
@@ -23,6 +23,22 @@ assert.deepEqual(
   [],
   "the package must ship no WebAssembly",
 );
+const bytes = packed
+  .map((file) => join(dirname(pkgPath), file))
+  .filter((path) => statSync(path).isFile())
+  .reduce((total, path) => total + statSync(path).size, 0);
+assert.ok(bytes < 3_000_000, `the installed package is ${bytes} bytes, over its 3 MB budget`);
+assert.deepEqual(Object.keys(pkg.exports).sort(), [".", "./package.json"]);
+assert.equal(require("openai-harmony-js/package.json").version, pkg.version);
+const readme = readFileSync(join(dirname(pkgPath), "README.md"), "utf8");
+const reference = readme.slice(
+  readme.indexOf("### API reference"),
+  readme.indexOf("### Upstream parity"),
+);
+const undocumented = Object.keys(await import("openai-harmony-js")).filter(
+  (name) => !reference.includes(`\`${name}`),
+);
+assert.deepEqual(undocumented, [], "every export must be in the README's API reference");
 
 const mod = await import("openai-harmony-js");
 const conversation = mod.Conversation.fromMessages([

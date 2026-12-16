@@ -34,6 +34,15 @@ describe("parity ledger", () => {
     expect(result.ok ? [] : result.problems).toEqual([]);
   });
 
+  it("names the upstream release the golden cases are recorded against", () => {
+    const { upstream } = loadLedger(workingTreeReader);
+    const pin = /^openai-harmony==(\S+)$/m.exec(
+      workingTreeReader("scripts/golden/requirements.txt") ?? "",
+    );
+    expect(upstream.python).toBe(`openai-harmony==${pin?.[1] ?? "?"}`);
+    expect(upstream.release).toBe(`v${pin?.[1] ?? "?"}`);
+  });
+
   it("has an up-to-date generated README", () => {
     const ledger = loadLedger(workingTreeReader);
     expect(workingTreeReader(LEDGER_README)).toBe(renderLedgerMarkdown(ledger));

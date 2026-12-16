@@ -1,0 +1,10 @@
+version: 2
+updates:
+  # A new upstream release opens a PR that bumps the pin; the golden and fuzz checks then show
+  # what changed, and the ledger's upstream block must be updated to match before it can merge.
+  - package-ecosystem: pip
+    directory: /scripts/golden
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: openai-harmony

@@ -1,34 +1,26 @@
 # openai-harmony-js
 
-TypeScript/JavaScript utilities for the GPT‑OSS Harmony format: renderers, parsers, tokenizers, and streaming helpers.
+The [Harmony](https://github.com/openai/harmony) response format of OpenAI's gpt-oss models, in TypeScript: render conversations to token ids, parse completions back into messages, stream them token by token, and read completions that arrive as text.
 
-[OpenAI Harmony reference](https://github.com/openai/harmony)
+It mirrors upstream [openai/harmony](https://github.com/openai/harmony) (the Rust library behind the Python `openai_harmony` package) and produces the same token ids, with the `o200k_harmony` vocabulary built in and no runtime dependencies.
 
 [![npm version](https://img.shields.io/npm/v/openai-harmony-js.svg)](https://www.npmjs.com/package/openai-harmony-js)
 [![node](https://img.shields.io/node/v/openai-harmony-js.svg)](https://www.npmjs.com/package/openai-harmony-js)
 [![license](https://img.shields.io/npm/l/openai-harmony-js.svg)](LICENSE)
 
-### Features
-
-- Render conversations to `o200k_harmony` token ids, identical to upstream openai/harmony
-- Parse completion token ids back into messages, in one call or token by token with `StreamableParser`
-- Encode and decode text with the vendored `o200k_harmony` tokenizer, no extra dependencies
-- Detect Harmony-formatted strings and extract "analysis", "final" and "commentary" text from them
-- ESM-first, TypeScript types included, Node ≥ 18
+Upgrading from 1.x? See the [migration guide](https://github.com/fredrikalindh/openai-harmony-js/blob/main/docs/migration-2.0.md).
 
 ### Installation
 
 ```bash
 npm install openai-harmony-js
-# or
-yarn add openai-harmony-js
-# or
-pnpm add openai-harmony-js
-# or
-bun add openai-harmony-js
 ```
 
+The package is ESM only and needs Node 18 or later.
+
 ### Quick start
+
+Render a conversation into the prompt tokens for the model, then parse the model's completion tokens back into messages.
 
 ```ts
 import {
@@ -41,70 +33,325 @@ import {
 } from "openai-harmony-js";
 
 const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
+
 const conversation = Conversation.fromMessages([
-  Message.fromRoleAndContent(Role.SYSTEM, SystemContent.new()),
+  Message.fromRoleAndContent(
+    Role.SYSTEM,
+    SystemContent.new().withConversationStartDate("2025-06-28"),
+  ),
   Message.fromRoleAndContent(Role.USER, "What is 2 + 2?"),
 ]);
-
-// Token ids to send to the model.
 const prompt = enc.renderConversationForCompletion(conversation, Role.ASSISTANT);
+console.log(prompt.length, "tokens");
+console.log(enc.decodeUtf8(prompt));
 
-// The model's completion tokens, parsed back into messages.
-const completion = enc.encode("<|channel|>final<|message|>4<|return|>", { allowedSpecial: "all" });
-const messages = enc.parseMessagesFromCompletionTokens(completion, Role.ASSISTANT);
+// What the model sends back, as token ids.
+const completion = enc.encode(
+  "<|channel|>analysis<|message|>Simple arithmetic.<|end|>" +
+    "<|start|>assistant<|channel|>final<|message|>2 + 2 = 4.<|return|>",
+  { allowedSpecial: "all" },
+);
+for (const message of enc.parseMessagesFromCompletionTokens(completion, Role.ASSISTANT)) {
+  console.log(
+    message.channel,
+    "->",
+    message.content[0]?.type === "text" ? message.content[0].text : "",
+  );
+}
+```
+
+```text
+75 tokens
+<|start|>system<|message|>You are ChatGPT, a large language model trained by OpenAI.
+Knowledge cutoff: 2024-06
+Current date: 2025-06-28
+
+Reasoning: medium
+
+# Valid channels: analysis, commentary, final. Channel must be included for every message.<|end|><|start|>user<|message|>What is 2 + 2?<|end|><|start|>assistant
+analysis -> Simple arithmetic.
+final -> 2 + 2 = 4.
+```
+
+### Tools
+
+Function tools go in a developer message. A tool call is an assistant message to a recipient, and the tool's result is a message authored by the tool.
+
+```ts
+import {
+  Author,
+  Conversation,
+  DeveloperContent,
+  HarmonyEncodingName,
+  Message,
+  Role,
+  SystemContent,
+  ToolDescription,
+  loadHarmonyEncoding,
+} from "openai-harmony-js";
+
+const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
+
+const getWeather = ToolDescription.new("get_weather", "Gets the current weather.", {
+  type: "object",
+  properties: { location: { type: "string", description: "City name." } },
+  required: ["location"],
+});
+const developer = DeveloperContent.new()
+  .withInstructions("Answer briefly.")
+  .withFunctionTools([getWeather]);
+const call = Message.fromRoleAndContent(Role.ASSISTANT, '{"location": "Tokyo"}')
+  .withChannel("commentary")
+  .withRecipient("functions.get_weather")
+  .withContentType("<|constrain|>json");
+const result = Message.fromAuthorAndContent(
+  Author.new(Role.TOOL, "functions.get_weather"),
+  '{"temp_c": 20}',
+)
+  .withChannel("commentary")
+  .withRecipient("assistant");
+
+const conversation = Conversation.fromMessages([
+  Message.fromRoleAndContent(
+    Role.SYSTEM,
+    SystemContent.new().withConversationStartDate("2025-06-28"),
+  ),
+  Message.fromRoleAndContent(Role.DEVELOPER, developer),
+  Message.fromRoleAndContent(Role.USER, "Weather in Tokyo?"),
+  call,
+  result,
+]);
+const text = enc.decodeUtf8(enc.renderConversationForCompletion(conversation, Role.ASSISTANT));
+console.log(text.slice(text.indexOf("<|start|>developer")));
+```
+
+```text
+<|start|>developer<|message|># Instructions
+
+Answer briefly.
+
+# Tools
+
+## functions
+
+namespace functions {
+
+// Gets the current weather.
+type get_weather = (_: {
+// City name.
+location: string,
+}) => any;
+
+} // namespace functions<|end|><|start|>user<|message|>Weather in Tokyo?<|end|><|start|>assistant to=functions.get_weather<|channel|>commentary <|constrain|>json<|message|>{"location": "Tokyo"}<|call|><|start|>functions.get_weather to=assistant<|channel|>commentary<|message|>{"temp_c": 20}<|end|><|start|>assistant
+```
+
+When the model calls a tool, its completion ends with `<|call|>` (sampling stops at the tokens in `enc.stopTokensForAssistantActions()`), and the parsed message names the tool as its recipient.
+
+```ts
+import { HarmonyEncodingName, Role, loadHarmonyEncoding } from "openai-harmony-js";
+
+const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
+const completion = enc.encode(
+  '<|channel|>commentary to=functions.get_weather <|constrain|>json<|message|>{"location": "Tokyo"}<|call|>',
+  { allowedSpecial: "all" },
+);
+console.log(enc.stopTokensForAssistantActions().includes(completion[completion.length - 1] ?? -1));
+
+for (const message of enc.parseMessagesFromCompletionTokens(completion, Role.ASSISTANT)) {
+  const args = message.content[0]?.type === "text" ? message.content[0].text : "";
+  if (message.recipient?.startsWith("functions.")) {
+    console.log(message.recipient, message.contentType, JSON.parse(args));
+  }
+}
+```
+
+```text
+true
+functions.get_weather <|constrain|>json { location: 'Tokyo' }
+```
+
+### System options and training data
+
+`SystemContent` carries the reasoning effort, dates, built-in tool presets and channels. `renderConversationForTraining` ends a final assistant message with `<|return|>`, as training data does.
+
+```ts
+import {
+  Conversation,
+  HarmonyEncodingName,
+  Message,
+  ReasoningEffort,
+  Role,
+  SystemContent,
+  loadHarmonyEncoding,
+} from "openai-harmony-js";
+
+const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
+const system = SystemContent.new().withReasoningEffort(ReasoningEffort.HIGH).withBrowserTool();
+const conversation = Conversation.fromMessages([
+  Message.fromRoleAndContent(Role.SYSTEM, system),
+  Message.fromRoleAndContent(Role.USER, "Hi"),
+  Message.fromRoleAndContent(Role.ASSISTANT, "Hello!").withChannel("final"),
+]);
+const text = enc.decodeUtf8(enc.renderConversationForTraining(conversation));
+console.log(
+  text.split("\n").filter((line) => line.startsWith("Reasoning") || line.startsWith("## ")),
+);
+console.log(text.slice(text.lastIndexOf("<|start|>")));
+```
+
+```text
+[ 'Reasoning: high', '## browser' ]
+<|start|>assistant<|channel|>final<|message|>Hello!<|return|>
 ```
 
 ### Streaming completion tokens
 
-`StreamableParser` consumes tokens one at a time, buffers UTF-8 split across tokens, and exposes the message in progress:
+`StreamableParser` reads tokens one at a time. It holds back a character split across tokens until it is whole, and tells you which channel the text belongs to.
 
 ```ts
-import { StreamableParser } from "openai-harmony-js";
+import {
+  HarmonyEncodingName,
+  Role,
+  StreamableParser,
+  loadHarmonyEncoding,
+} from "openai-harmony-js";
+
+const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
+const tokens = enc.encode("<|channel|>final<|message|>Tokyo 🦜 20 °C<|return|>", {
+  allowedSpecial: "all",
+});
 
 const parser = new StreamableParser(enc, Role.ASSISTANT);
-for (const token of completion) {
+const deltas: string[] = [];
+for (const token of tokens) {
   parser.process(token);
-  if (parser.lastContentDelta !== undefined) process.stdout.write(parser.lastContentDelta);
+  if (parser.lastContentDelta !== undefined) deltas.push(parser.lastContentDelta);
 }
 parser.processEos();
-console.log(parser.messages, parser.currentChannel, parser.state);
+console.log(JSON.stringify(deltas));
+console.log(
+  parser.messages.map((m) => `${m.channel}: ${JSON.stringify(m.toDict().content)}`).join("\n"),
+);
 ```
 
-Pass `{ strict: false }` to recover messages whose `<|message|>` token is missing.
+```text
+["Tokyo"," ","🦜"," ","20"," °","C"]
+final: [{"type":"text","text":"Tokyo 🦜 20 °C"}]
+```
+
+Pass `{ strict: false }` to recover a message whose `<|message|>` token is missing.
 
 ### Completions that arrive as text
 
-Some servers return decoded text rather than token ids. These helpers encode the text with its special tokens and read it with `StreamableParser` in non-strict mode, keeping whatever parsed before malformed text. `HarmonyStreamParser` feeds each chunk to one parser, so a chunk costs time in proportion to its own length. Text is returned as the model wrote it: no stop tokens, no trimming. Text that does not start with `<|start|>` is read as the continuation of an assistant turn.
+Some servers return decoded text rather than token ids. These helpers encode the text with its special tokens and read it with `StreamableParser` in non-strict mode, keeping whatever parsed before malformed text. Text that does not start with `<|start|>` is read as the continuation of an assistant turn. Returned text is exactly what the model wrote, without stop tokens or trimming.
 
 ```ts
-import { extractFinalContent, extractReasoningContent } from "openai-harmony-js";
+import {
+  HarmonyStreamParser,
+  extractFinalContent,
+  extractReasoningContent,
+  isHarmonyFormat,
+} from "openai-harmony-js";
 
 const reply =
   "<|channel|>analysis<|message|>User asks 2 + 2.<|end|>" +
-  "<|start|>assistant<|channel|>final<|message|>2 + 2 = 4.<|return|>";
-extractReasoningContent(reply); // "User asks 2 + 2."
-extractFinalContent(reply); // "2 + 2 = 4." (falls back to commentary; non-Harmony text comes back unchanged)
+  "<|start|>assistant<|channel|>final<|message|>    indented = 4\n<|return|>";
+console.log(isHarmonyFormat(reply));
+console.log(JSON.stringify(extractReasoningContent(reply)));
+console.log(JSON.stringify(extractFinalContent(reply)));
+console.log(extractFinalContent("not Harmony at all"));
+
+// Chunks as a server might send them, split inside special tokens.
+const stream = new HarmonyStreamParser();
+for (const chunk of ["<|channel|>final<|mes", "sage|>2 + 2", " = 4.<|ret", "urn|>"]) {
+  const state = stream.addContent(chunk);
+  console.log(JSON.stringify(state.currentFinal), state.isComplete);
+}
 ```
 
-`HarmonyStreamParser` takes text chunks and reports the latest message of each channel. A reply is complete when it ends a turn: with `<|return|>` or `<|call|>`, or with `<|end|>` after any message but an assistant's analysis or commentary.
+```text
+true
+"User asks 2 + 2."
+"    indented = 4\n"
+not Harmony at all
+"" false
+"2 + 2" false
+"2 + 2 = 4." false
+"2 + 2 = 4." true
+```
+
+`HarmonyStreamParser` feeds each chunk to one parser, so a chunk costs time in proportion to its own length. A reply is complete when it ends a turn: with `<|return|>` or `<|call|>`, or with `<|end|>` after any message but an assistant's analysis or commentary.
+
+### Errors
+
+Every failure is a `HarmonyError` with a `code`, such as `EXPECTED_START`, `HEADER_TRAILING_TOKENS` or `DISALLOWED_SPECIAL_TOKEN`.
 
 ```ts
-import { HarmonyStreamParser } from "openai-harmony-js";
+import {
+  HarmonyEncodingName,
+  HarmonyError,
+  loadHarmonyEncoding,
+  parseConversationFromString,
+  tryParseConversationFromString,
+} from "openai-harmony-js";
 
-const stream = new HarmonyStreamParser();
-stream.addContent("<|channel|>final<|message|>2 + 2"); // currentFinal "2 + 2", isComplete false
-stream.addContent(" = 4.<|return|>"); // currentFinal "2 + 2 = 4.", isComplete true
+const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
+try {
+  enc.encode("hi <|start|>");
+} catch (error) {
+  if (error instanceof HarmonyError) console.log(error.code);
+}
+
+const parsed = tryParseConversationFromString("<|start|>user<|message|>hi<|end|>trailing text");
+console.log(parsed.ok ? "parsed" : parsed.error.code);
+console.log(
+  parseConversationFromString("<|start|>user<|message|>hi<|end|>").messages.length,
+  "message",
+);
 ```
 
-`parseConversationFromString(text)` parses complete text into a `Conversation`, and `tryParseConversationFromString(text)` returns `{ ok: false, error }` instead of throwing.
+```text
+DISALLOWED_SPECIAL_TOKEN
+EXPECTED_START
+1 message
+```
 
-### API reference (surface)
+### JSON
 
-- `loadHarmonyEncoding(name)`: the `HarmonyGptOss` encoding, with `render`, `renderConversation`, `renderConversationForCompletion`, `renderConversationForTraining`, `parseMessagesFromCompletionTokens`, `encode`, `encodeOrdinary`, `decode`, `decodeUtf8`, `stopTokens` and `stopTokensForAssistantActions`
-- `StreamableParser(encoding, role?, { strict? })`: `process`, `processEos`, `currentContent`, `currentRole`, `currentChannel`, `currentRecipient`, `currentContentType`, `lastContentDelta`, `messages`, `tokens`, `state` and `stateData`
-- Message model: `Role`, `Author`, `TextContent`, `SystemContent`, `DeveloperContent`, `ToolDescription`, `ToolNamespaceConfig`, `ChannelConfig`, `Message`, `Conversation`
-- Text helpers: `isHarmonyFormat`, `extractReasoningContent`, `extractFinalContent`, `extractCommentaryContent`, `HarmonyStreamParser`, `tokenizeCompletionString`, `parseConversationFromString` and `tryParseConversationFromString`
-- Errors: `HarmonyError`, with a `code` such as `EXPECTED_START` or `HEADER_TRAILING_TOKENS`
+`Conversation` and `Message` read and write the same JSON as upstream Python's `to_dict()` and `to_json()`.
+
+```ts
+import { Conversation, Message, Role } from "openai-harmony-js";
+
+const conversation = Conversation.fromMessages([
+  Message.fromRoleAndContent(Role.USER, "Hi"),
+  Message.fromRoleAndContent(Role.ASSISTANT, "Hello!").withChannel("final"),
+]);
+const json = JSON.stringify(conversation);
+console.log(json);
+console.log(Conversation.fromJson(json).messages.length === 2);
+```
+
+```text
+{"messages":[{"role":"user","name":null,"content":[{"type":"text","text":"Hi"}]},{"role":"assistant","name":null,"content":[{"type":"text","text":"Hello!"}],"channel":"final"}]}
+true
+```
+
+### API reference
+
+- `loadHarmonyEncoding(name)` and `HarmonyEncodingName`: the `HarmonyGptOss` encoding, with `name` and `tokenizerName`.
+  - Rendering: `render`, `renderConversation`, `renderConversationForCompletion`, `renderConversationForTraining`.
+  - Parsing: `parseMessagesFromCompletionTokens`.
+  - Tokens: `encode`, `encodeOrdinary`, `decode`, `decodeUtf8`, `decodeBytes`, `isSpecialToken`, `specialTokens`, `stopTokens`, `stopTokensForAssistantActions`.
+  - Limits: `nCtx`, `maxMessageTokens`, `maxActionLength`.
+- `jsonSchemaToTypescript(schema, indent)`: the TypeScript-like text tool parameters render to.
+- `StreamableParser(encoding, role?, { strict? })`: `process`, `processEos`, `currentContent`, `currentRole`, `currentChannel`, `currentRecipient`, `currentContentType`, `lastContentDelta`, `messages`, `tokens`, `state` (a `StreamState`) and `stateData`.
+- Message model: `Role`, `AllRoles`, `Author`, `TextContent`, `SystemContent`, `DeveloperContent`, `ReasoningEffort`, `ChannelConfig`, `ToolDescription`, `ToolNamespaceConfig`, `Message`, `Conversation`.
+- Text helpers: `isHarmonyFormat`, `extractReasoningContent`, `extractFinalContent`, `extractCommentaryContent`, `HarmonyStreamParser`, `tokenizeCompletionString`, `parseConversationFromString`, `tryParseConversationFromString`.
+- Errors: `HarmonyError`, with a `code`.
+- Types: `Content`, `JsonValue`, `JsonObject`, `MessageFields`, `SystemContentFields`, `DeveloperContentFields`, `ToolNamespaces`, `EncodeOptions`, `RenderOptions`, `RenderConversationConfig`, `ParseOptions`, `StreamStateData`, `StreamParseResult`, `ParseResult`, `HarmonyEncoding`.
+
+Names follow upstream Python's in camelCase: `render_conversation_for_completion` is `renderConversationForCompletion`.
 
 ### Upstream parity
 
@@ -134,15 +381,18 @@ Platform differences:
 
 <!-- parity:differences:end -->
 
-### Requirements
+### How it is verified
 
-- Node.js 18 or newer
-- ESM only (use `import` syntax)
+- **Golden cases:** every call upstream's own test suite makes, plus extra scenarios, is recorded from upstream Python and replayed against this package ([`test/golden`](test/golden)). CI re-records them to catch drift.
+- **Differential fuzzing:** a seeded corpus of random conversations, tool schemas and token streams, generated by upstream Python ([`test/fuzz`](test/fuzz)).
+- **Properties:** fast-check checks render-then-parse round trips, streaming consistency and UTF-8 splitting ([`test/property.test.ts`](test/property.test.ts)).
+- **Formal model:** a TLA+ model of the streaming parser, checked by TLC for streams of every length, with the TypeScript parser's steps checked against it ([`spec`](spec)).
+- **Docs:** every code example in this README and the migration guide runs in CI against the packed package and must print the output shown.
 
 ### License
 
-MIT — see `LICENSE`.
+MIT
 
 ### Acknowledgements
 
-This project mirrors concepts from the Harmony format by OpenAI and aims for parity with the Python reference where practical.
+Built for OpenAI's Harmony format, as specified and implemented in [openai/harmony](https://github.com/openai/harmony).
