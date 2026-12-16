@@ -6,6 +6,7 @@ import {
   stopTokensForAssistantActions,
   type EncodeOptions,
 } from "./formatting.js";
+import { parseMessagesFromCompletionTokens, type ParseOptions } from "./parser.js";
 import {
   renderConversation,
   renderConversationForCompletion,
@@ -51,6 +52,15 @@ export type HarmonyEncoding = {
     conversation: Conversation,
     config?: RenderConversationConfig,
   ) => number[];
+  /**
+   * Parses completion tokens into messages. With `role`, parsing starts inside the header of a
+   * message by that role, as after `renderConversationForCompletion`.
+   */
+  readonly parseMessagesFromCompletionTokens: (
+    tokens: Iterable<number>,
+    role?: Role | null,
+    options?: ParseOptions,
+  ) => Message[];
   /** Encodes text; special-token text raises unless allowed. */
   readonly encode: (text: string, options?: EncodeOptions) => number[];
   /** Encodes text treating special-token text as ordinary text. */
@@ -79,6 +89,11 @@ const HARMONY_GPT_OSS: HarmonyEncoding = Object.freeze({
   renderConversation,
   renderConversationForCompletion,
   renderConversationForTraining,
+  parseMessagesFromCompletionTokens: (
+    tokens: Iterable<number>,
+    role?: Role | null,
+    options?: ParseOptions,
+  ) => parseMessagesFromCompletionTokens(HARMONY_GPT_OSS, tokens, role, options),
   encode: encodeText,
   encodeOrdinary,
   decode,

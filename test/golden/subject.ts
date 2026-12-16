@@ -1,5 +1,5 @@
 import type { GoldenSubject } from "./run";
-import { Conversation, Message, loadHarmonyEncoding } from "../../src/index";
+import { Conversation, Message, StreamableParser, loadHarmonyEncoding } from "../../src/index";
 import type { RenderConversationConfig, Role } from "../../src/index";
 
 const encoding = loadHarmonyEncoding("HarmonyGptOss");
@@ -32,6 +32,10 @@ export const packageSubject: GoldenSubject = {
       encoding.render(Message.fromDict(message), {
         conversationHasFunctionTools: render_options?.conversation_has_function_tools ?? false,
       }),
+    parse_messages_from_completion_tokens: ({ tokens, role, strict }) =>
+      encoding
+        .parseMessagesFromCompletionTokens(tokens, role as Role | null, { strict })
+        .map((message) => message.toDict()),
     encode: ({ text, allowed_special, disallowed_special }) =>
       encoding.encode(text, {
         allowedSpecial: allowed_special,
@@ -45,5 +49,24 @@ export const packageSubject: GoldenSubject = {
     is_special_token: ({ token }) => encoding.isSpecialToken(token),
     stop_tokens: () => encoding.stopTokens(),
     stop_tokens_for_assistant_actions: () => encoding.stopTokensForAssistantActions(),
+  },
+  createParser: (role, strict) => {
+    const parser = new StreamableParser(encoding, role as Role | null, { strict });
+    return {
+      process: (token) => parser.process(token),
+      processEos: () => parser.processEos(),
+      snapshot: () => ({
+        state: parser.state,
+        current_role: parser.currentRole ?? null,
+        current_channel: parser.currentChannel ?? null,
+        current_recipient: parser.currentRecipient ?? null,
+        current_content_type: parser.currentContentType ?? null,
+        current_content: parser.currentContent,
+        last_content_delta: parser.lastContentDelta ?? null,
+        state_data: parser.stateData,
+        tokens: parser.tokens,
+      }),
+      messages: () => parser.messages.map((message) => message.toDict()),
+    };
   },
 };

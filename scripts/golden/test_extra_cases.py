@@ -103,6 +103,10 @@ def test_auto_drop_analysis_across_three_turns():  # U04, matched on purpose
 def test_divergence_missing_message_token_without_role():  # U05
     tokens = text_tokens("<|start|>assistant<|channel|>final hello<|end|>")
     stream(tokens, role=None, strict=False)
+    # Upstream drops both; a header of only whitespace holds no message, and one that is not
+    # valid UTF-8 raises here as it does upstream when a role was given.
+    stream(text_tokens("<|start|> <|end|>"), role=None, strict=False)
+    stream(text_tokens("<|start|>") + [172] + text_tokens("<|end|>"), role=None, strict=False)
 
 
 def test_divergence_eos_inside_header():  # U06
@@ -370,3 +374,55 @@ def test_schema_numbers_and_key_order():
 
     integer_keys = ToolDescription.new("k", "K.", {"type": "object", "properties": {"b": {"type": "string"}, "10": {"type": "string"}}})
     ENC.render(Message.from_role_and_content(Role.DEVELOPER, DeveloperContent.new().with_function_tools([integer_keys])))
+
+
+def test_parser_header_edges():
+    """Header shapes: tool authors, empty channels, extra parts, and content outside a message."""
+    texts = [
+        "<|start|>user<|message|>hi<|end|>",
+        "<|start|>browser.search to=assistant<|channel|>commentary<|message|>r<|end|>",
+        "<|start|>tool to=assistant<|message|>r<|end|>",
+        "<|start|>assistant<|channel|><|message|>x<|end|>",
+        "<|start|>assistant to=a b c<|message|>x<|end|>",
+        "<|start|>assistant<|channel|>final\u3000to=x<|message|>y<|return|>",
+        "<|start|>assistant\u000bto=x<|message|>y<|end|>",
+        "hi",
+    ]
+    for text in texts:
+        try_call(ENC.parse_messages_from_completion_tokens, text_tokens(text), None)
+    stream(text_tokens("<|start|>assistant<|message|>a\U0001F600b<|end|>"), role=None, strict=True)
+    stream(text_tokens("<|start|>user<|message|>x<|end|>")[:-1] + [99999999, 200007], role=None, strict=True)
+
+
+def test_streaming_split_and_invalid_bytes():
+    head = text_tokens("<|start|>assistant<|message|>")
+    stream(head + [4103, 99, 250] + [200007], role=None, strict=True)
+    stream(head + [172, 64, 65] + [200007], role=None, strict=True)
+    stream(head + [4103, 99], role=None, strict=True)
+
+
+def test_streaming_every_invalid_utf8_shape():
+    """Each kind of malformed byte sequence Rust's validator distinguishes, streamed one byte per token."""
+    byte_token = {}
+    for token in range(1024):
+        raw = bytes(ENC._inner.decode_bytes([token]))
+        if len(raw) == 1:
+            byte_token.setdefault(raw[0], token)
+    head = text_tokens("<|start|>assistant<|message|>")
+    end = text_tokens("<|end|>")
+    shapes = [
+        [0xFF, 0x41],
+        [0xC0, 0x41],
+        [0xC3, 0x28],
+        [0xE0, 0x80, 0x41],
+        [0xED, 0xA0, 0x80],
+        [0xE2, 0x82, 0x28],
+        [0xF0, 0x80, 0x41],
+        [0xF4, 0x90, 0x41],
+        [0xF0, 0x9F, 0x98, 0x28],
+        [0xF4, 0x8F, 0xBF, 0xBF],
+        [0x41, 0xC3],
+    ]
+    for shape in shapes:
+        stream(head + [byte_token[b] for b in shape] + end, role=None, strict=True)
+    stream(head + [byte_token[0xE2], byte_token[0x82]], role=None, strict=True)

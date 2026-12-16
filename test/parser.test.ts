@@ -1,168 +1,290 @@
 import { describe, expect, it } from "vitest";
 
-import type { HarmonyConversation } from "../src/index";
-import { HarmonyError, createParser, parseTokens, renderConversation } from "../src/index";
+import { thrown } from "./harmony-error";
+import * as harmony from "../src/index";
+import {
+  Author,
+  Conversation,
+  HarmonyEncodingName,
+  Message,
+  Role,
+  StreamState,
+  StreamableParser,
+  loadHarmonyEncoding,
+} from "../src/index";
 
-describe("harmony parser", () => {
-  describe("basic parsing", () => {
-    it("roundtrips a simple conversation", () => {
-      const convo: HarmonyConversation = {
-        messages: [
-          {
-            role: "system",
-            content: [{ type: "text", channel: "message", text: "You are a bot" }],
-          },
-          {
-            role: "user",
-            content: [{ type: "text", channel: "message", text: "Hello" }],
-          },
-        ],
-      };
-      const tokens = renderConversation(convo);
-      const parsed = parseTokens(tokens);
-      expect(parsed).toEqual(convo);
+const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
+const tokens = (text: string) => enc.encode(text, { allowedSpecial: "all" });
+const parse = (text: string, role?: Role, strict = true) =>
+  enc.parseMessagesFromCompletionTokens(tokens(text), role, { strict }).map((m) => m.toDict());
+const parser = (role?: Role, strict = true) => new StreamableParser(enc, role, { strict });
+const token = (special: string) => tokens(special)[0] ?? -1;
+const PARROT = [4103, 99, 250]; // "🦜" split across three tokens
+const LONE_F0 = 172; // the single byte 0xF0
+
+describe("HarmonyGptOss parser", () => {
+  it("parses token ids", () => {
+    expect(parse("<|start|>user<|message|>hi<|end|>")).toEqual([
+      { role: "user", name: null, content: [{ type: "text", text: "hi" }] },
+    ]);
+  });
+
+  it("starts inside a header when given the role, and has a strict option", () => {
+    expect(parse("<|channel|>final<|message|>4<|return|>", Role.ASSISTANT)).toEqual([
+      { role: "assistant", name: null, content: [{ type: "text", text: "4" }], channel: "final" },
+    ]);
+    const malformed = "<|channel|>final hello<|end|>";
+    expect(parse(malformed, Role.ASSISTANT, false)).toEqual([
+      {
+        role: "assistant",
+        name: null,
+        content: [{ type: "text", text: "hello" }],
+        channel: "final",
+      },
+    ]);
+    expect(thrown(() => parse(malformed, Role.ASSISTANT, true)).code).toBe(
+      "UNEXPECTED_EOS_IN_HEADER",
+    );
+  });
+
+  it("parses back everything the renderer writes", () => {
+    const conversation = Conversation.fromMessages([
+      Message.fromRoleAndContent(Role.USER, "What is the weather in Tokyo?"),
+      Message.fromRoleAndContent(Role.ASSISTANT, "Need a tool.").withChannel("analysis"),
+      Message.fromRoleAndContent(Role.ASSISTANT, '{"city":"Tokyo"}')
+        .withChannel("commentary")
+        .withRecipient("functions.get_weather")
+        .withContentType("<|constrain|>json"),
+      Message.fromAuthorAndContent(Author.new(Role.TOOL, "functions.get_weather"), "20 °C")
+        .withChannel("commentary")
+        .withRecipient("assistant"),
+      Message.fromAuthorAndContent(Author.new(Role.USER, "bob"), "Thanks!"),
+      Message.fromRoleAndContent(Role.ASSISTANT, "  indented\n  answer ").withChannel("final"),
+    ]);
+    const rendered = enc.renderConversation(conversation, { autoDropAnalysis: false });
+    expect(enc.parseMessagesFromCompletionTokens(rendered).map((m) => m.toDict())).toEqual(
+      conversation.messages.map((m) => m.toDict()),
+    );
+  });
+
+  it("keeps the body of a tool call", () => {
+    const call =
+      "<|channel|>commentary to=functions.get_weather <|constrain|>json<|message|>{}<|call|>";
+    expect(parse(call, Role.ASSISTANT)[0]?.["content"]).toEqual([{ type: "text", text: "{}" }]);
+  });
+
+  it("extracts channel, recipient and content type, wherever they sit in the header", () => {
+    const expected = {
+      role: "assistant",
+      name: null,
+      content: [{ type: "text", text: "{}" }],
+      channel: "commentary",
+      recipient: "functions.f",
+      content_type: "<|constrain|>json",
+    };
+    expect(
+      parse(
+        "<|start|>assistant to=functions.f<|channel|>commentary<|constrain|>json<|message|>{}<|call|>",
+      ),
+    ).toEqual([expected]);
+    expect(
+      parse(
+        "<|start|>assistant<|channel|>commentary to=functions.f<|constrain|>json<|message|>{}<|call|>",
+      ),
+    ).toEqual([expected]);
+  });
+
+  it("reads an unknown header name with a recipient as a tool author", () => {
+    expect(
+      parse("<|start|>browser.search to=assistant<|channel|>commentary<|message|>r<|end|>"),
+    ).toEqual([
+      {
+        role: "tool",
+        name: "browser.search",
+        content: [{ type: "text", text: "r" }],
+        channel: "commentary",
+        recipient: "assistant",
+      },
+    ]);
+  });
+
+  it("reads <|start|> and <|message|> inside content as text, as upstream does", () => {
+    expect(parse("<|start|>user<|message|>a<|start|>b<|message|>c<|end|>")[0]?.["content"]).toEqual(
+      [{ type: "text", text: "a<|start|>b<|message|>c" }],
+    );
+  });
+
+  it("ends messages at <|end|>, <|return|> and <|call|> without leaking them into text", () => {
+    const messages = parse(
+      "<|start|>user<|message|>a<|end|><|start|>assistant<|message|>b<|return|><|start|>assistant to=x<|message|>c<|call|>",
+    );
+    expect(messages.map((m) => m["content"])).toEqual([
+      [{ type: "text", text: "a" }],
+      [{ type: "text", text: "b" }],
+      [{ type: "text", text: "c" }],
+    ]);
+  });
+
+  it("recovers a message whose <|message|> token is missing in non-strict mode", () => {
+    expect(parse("<|channel|>final to=x hello<|end|>", Role.ASSISTANT, false)).toEqual([
+      {
+        role: "assistant",
+        name: null,
+        content: [{ type: "text", text: "to=x hello" }],
+        channel: "final",
+      },
+    ]);
+  });
+
+  it("raises on a token before <|start|> and on end of stream inside a header", () => {
+    expect(thrown(() => parse("hi")).code).toBe("EXPECTED_START");
+    expect(thrown(() => parse("<|end|>")).code).toBe("EXPECTED_START");
+    expect(thrown(() => parse("<|message|>")).code).toBe("EXPECTED_START");
+    expect(thrown(() => parse("<|start|>assistant<|channel|>final")).code).toBe(
+      "UNEXPECTED_EOS_IN_HEADER",
+    );
+  });
+
+  it("streams tokens with upstream's state and accessors", () => {
+    const p = parser(Role.ASSISTANT);
+    expect(p.state).toBe(StreamState.HEADER);
+    expect(p.currentRole).toBe(Role.ASSISTANT);
+    for (const token of tokens(
+      "<|channel|>commentary to=functions.f <|constrain|>json<|message|>{",
+    )) {
+      p.process(token);
+    }
+    expect(p.state).toBe(StreamState.CONTENT);
+    expect([p.currentChannel, p.currentRecipient, p.currentContentType]).toEqual([
+      "commentary",
+      "functions.f",
+      "<|constrain|>json",
+    ]);
+    expect([p.currentContent, p.lastContentDelta]).toEqual(["{", "{"]);
+    expect(p.stateData).toEqual({
+      state: "Content",
+      header: {
+        author: { role: "assistant" },
+        recipient: "functions.f",
+        channel: "commentary",
+        content_type: "<|constrain|>json",
+      },
+      content_tokens: [90],
     });
+    p.process(token("<|call|>"));
+    expect(p.state).toBe(StreamState.EXPECT_START);
+    expect(p.stateData).toEqual({ state: "ExpectStart" });
+    expect(p.messages).toHaveLength(1);
+    expect(p.tokens.at(-1)).toBe(token("<|call|>"));
+    p.process(token("<|start|>")).process(token("user"));
+    expect(p.stateData).toEqual({ state: "Header", header_tokens: [1428] });
+    expect(p.encoding).toBe(enc);
 
-    it("parses tool calls", () => {
-      const convo: HarmonyConversation = {
-        messages: [
-          {
-            role: "assistant",
-            content: [
-              {
-                type: "tool_call",
-                channel: "tool",
-                call: {
-                  namespace: "math",
-                  name: "add",
-                  arguments: { a: 1, b: 2 },
-                },
-              },
-            ],
-          },
-        ],
-      };
-      const tokens = renderConversation(convo);
-      const parsed = parseTokens(tokens);
-      expect(parsed).toEqual(convo);
-    });
-
-    it("streaming parser works incrementally", () => {
-      const tokens = ["<|start|>user", "<|message|>", "text:message:Hi", "<|end|>"];
-      const parser = createParser();
-      for (const t of tokens) parser.push(t);
-      const result = parser.finish();
-      expect(result.messages.length).toBe(1);
-      expect(result.messages[0]?.role).toBe("user");
-    });
-
-    it("handles multiple channels in a message", () => {
-      const convo: HarmonyConversation = {
-        messages: [
-          {
-            role: "assistant",
-            content: [
-              { type: "text", channel: "reasoning", text: "Let me think..." },
-              { type: "text", channel: "message", text: "The answer is 42" },
-            ],
-          },
-        ],
-      };
-      const tokens = renderConversation(convo);
-      const parsed = parseTokens(tokens);
-      expect(parsed).toEqual(convo);
-    });
-
-    it("handles all supported roles", () => {
-      const roles = ["system", "developer", "user", "assistant", "tool"] as const;
-      for (const role of roles) {
-        const convo: HarmonyConversation = {
-          messages: [
-            {
-              role,
-              content: [{ type: "text", channel: "message", text: "test" }],
-            },
-          ],
-        };
-        const tokens = renderConversation(convo);
-        const parsed = parseTokens(tokens);
-        expect(parsed.messages[0]?.role).toBe(role);
-      }
-    });
-
-    it("handles all supported channels", () => {
-      const channels = ["message", "reasoning", "tool", "function", "error"] as const;
-      for (const channel of channels) {
-        const convo: HarmonyConversation = {
-          messages: [
-            {
-              role: "assistant",
-              content: [{ type: "text", channel, text: "test" }],
-            },
-          ],
-        };
-        const tokens = renderConversation(convo);
-        const parsed = parseTokens(tokens);
-        expect(parsed.messages[0]?.content[0]).toEqual({
-          type: "text",
-          channel,
-          text: "test",
-        });
-      }
+    const tool = parser();
+    for (const token of tokens("<|start|>functions.f<|message|>")) tool.process(token);
+    expect(tool.stateData).toEqual({
+      state: "Content",
+      header: {
+        author: { role: "tool", name: "functions.f" },
+        recipient: null,
+        channel: null,
+        content_type: null,
+      },
+      content_tokens: [],
     });
   });
 
-  describe("error handling", () => {
-    it("rejects invalid role", () => {
-      const parser = createParser();
-      expect(() => parser.push("<|start|>invalid")).toThrow(HarmonyError);
-      expect(() => parser.push("<|start|>invalid")).toThrow(/Unknown role/);
-    });
+  it("buffers UTF-8 split across tokens and replaces invalid bytes", () => {
+    const head = tokens("<|start|>assistant<|message|>");
+    const split = parser();
+    for (const token of head) split.process(token);
+    const deltas = PARROT.map((token) => split.process(token).lastContentDelta);
+    expect(deltas).toEqual([undefined, undefined, "🦜"]);
+    expect(split.currentContent).toBe("🦜");
 
-    it("rejects invalid channel", () => {
-      const parser = createParser();
-      parser.push("<|start|>user");
-      parser.push("<|message|>");
-      expect(() => parser.push("text:invalid:content")).toThrow(HarmonyError);
-      expect(() => parser.push("text:invalid:content")).toThrow(/Unknown channel/);
-    });
+    const invalid = parser();
+    for (const token of [...head, LONE_F0, ...tokens("a")]) invalid.process(token);
+    expect([invalid.lastContentDelta, invalid.currentContent]).toEqual(["\ufffd", "\ufffd"]);
+    invalid.process(token("<|end|>"));
+    expect(invalid.messages[0]?.content).toEqual([expect.objectContaining({ text: "\ufffda" })]);
 
-    it("rejects malformed text token", () => {
-      const parser = createParser();
-      parser.push("<|start|>user");
-      parser.push("<|message|>");
-      expect(() => parser.push("text:nochannel")).toThrow(HarmonyError);
-      expect(() => parser.push("text:nochannel")).toThrow(/Missing channel/);
-    });
+    const cut = parser();
+    for (const token of [...head, ...PARROT.slice(0, 2)]) cut.process(token);
+    cut.processEos();
+    expect(cut.messages[0]?.content).toEqual([expect.objectContaining({ text: "\ufffd" })]);
+  });
 
-    it("rejects malformed tool token", () => {
-      const parser = createParser();
-      parser.push("<|start|>assistant");
-      parser.push("<|message|>");
-      expect(() => parser.push("tool:missingparts")).toThrow(HarmonyError);
-      expect(() => parser.push("tool:missingparts")).toThrow(/missing separators/);
-    });
+  it("raises HarmonyErrors with codes for every parse failure", () => {
+    expect(thrown(() => parse("<|start|>assistant<|channel|><|message|>x<|end|>")).code).toBe(
+      "EMPTY_CHANNEL",
+    );
+    expect(thrown(() => parse("<|start|><|message|>x<|end|>")).code).toBe("MISSING_ROLE");
+    expect(thrown(() => parse("<|start|>assistant to=a b c<|message|>x<|end|>")).code).toBe(
+      "HEADER_TRAILING_TOKENS",
+    );
+    expect(thrown(() => parser("nobody" as Role)).code).toBe("UNKNOWN_ROLE");
+    const halfCharacter = [...tokens("<|start|>"), PARROT[0] ?? 0, ...tokens("<|message|>")];
+    expect(thrown(() => enc.parseMessagesFromCompletionTokens(halfCharacter)).code).toBe(
+      "INVALID_UTF8",
+    );
+  });
 
-    it("rejects invalid tool JSON", () => {
-      const parser = createParser();
-      parser.push("<|start|>assistant");
-      parser.push("<|message|>");
-      expect(() => parser.push("tool:math:add:{invalid json}")).toThrow(HarmonyError);
-      expect(() => parser.push("tool:math:add:{invalid json}")).toThrow(/Invalid JSON/);
-    });
+  it("has no 1.x string format or custom delimiters", () => {
+    for (const name of [
+      "renderConversation",
+      "parseTokens",
+      "createParser",
+      "tokenizeCompletionString",
+    ]) {
+      expect(Object.keys(harmony)).not.toContain(name);
+    }
+  });
 
-    it("rejects content outside message", () => {
-      const parser = createParser();
-      expect(() => parser.push("text:message:orphaned")).toThrow(HarmonyError);
-      expect(() => parser.push("text:message:orphaned")).toThrow(/Content outside of a message/);
-    });
+  it("parses a tool message without a recipient", () => {
+    expect(parse("<|start|>functions.x<|message|>result<|end|>")).toEqual([
+      { role: "tool", name: "functions.x", content: [{ type: "text", text: "result" }] },
+    ]);
+  });
 
-    it("rejects unknown token prefix", () => {
-      const parser = createParser();
-      parser.push("<|start|>user");
-      parser.push("<|message|>");
-      expect(() => parser.push("unknown:prefix:content")).toThrow(HarmonyError);
-      expect(() => parser.push("unknown:prefix:content")).toThrow(/Unknown token prefix/);
+  it("parses role:name headers into a named author", () => {
+    expect(parse("<|start|>user:bob<|message|>hi<|end|>")).toEqual([
+      { role: "user", name: "bob", content: [{ type: "text", text: "hi" }] },
+    ]);
+    expect(parse("<|start|>tool:x<|message|>r<|end|>")[0]?.["name"]).toBe("tool:x");
+  });
+
+  it("recovers a message with no <|message|> token when no role was given", () => {
+    expect(parse("<|start|>assistant<|channel|>final hello<|end|>", undefined, false)).toEqual([
+      {
+        role: "assistant",
+        name: null,
+        content: [{ type: "text", text: "hello" }],
+        channel: "final",
+      },
+    ]);
+    expect(parse("<|start|><|end|>", undefined, false)).toEqual([]);
+    expect(parse("<|start|> <|end|>", undefined, false)).toEqual([]);
+    const undecodable = [...tokens("<|start|>"), LONE_F0, ...tokens("<|end|>")];
+    expect(
+      thrown(() => enc.parseMessagesFromCompletionTokens(undecodable, null, { strict: false }))
+        .code,
+    ).toBe("INVALID_UTF8");
+  });
+
+  it("recovers a header cut off by the end of the stream in non-strict mode", () => {
+    expect(parse("<|start|>assistant<|channel|>final", undefined, false)).toEqual([
+      { role: "assistant", name: null, content: [{ type: "text", text: "" }], channel: "final" },
+    ]);
+    expect(parse("<|start|>", undefined, false)).toEqual([]);
+  });
+
+  it("treats only Rust's whitespace as header separators", () => {
+    expect(parse("<|start|>assistant\u000bto=x<|message|>y<|end|>")[0]).toMatchObject({
+      role: "tool",
+      name: "assistant\u000bto=x",
     });
+    expect(
+      parse("<|start|>assistant<|channel|>final\ufeffx<|message|>y<|end|>")[0]?.["channel"],
+    ).toBe("final\ufeffx");
   });
 });

@@ -8,8 +8,11 @@
       "decision": "fix",
       "ours": "Parse an unknown header name as a tool author even without a recipient.",
       "reason": "Upstream renders these messages but cannot parse them back.",
-      "status": "planned",
-      "tests": []
+      "status": "implemented",
+      "tests": [
+        "test/parser.test.ts > parses a tool message without a recipient",
+        "test/parser.test.ts > treats only Rust's whitespace as header separators"
+      ]
     },
     {
       "id": "U02",
@@ -19,8 +22,8 @@
       "decision": "fix",
       "ours": "Parse `role:name` headers back into an author with a name.",
       "reason": "Upstream renders these messages but cannot parse them back.",
-      "status": "planned",
-      "tests": []
+      "status": "implemented",
+      "tests": ["test/parser.test.ts > parses role:name headers into a named author"]
     },
     {
       "id": "U03",
@@ -52,10 +55,12 @@
       "subject": "Non-strict recovery of a missing `<|message|>` only works when an initial role is passed; with no role, the malformed message is silently dropped.",
       "evidence": "code",
       "decision": "fix",
-      "ours": "In non-strict mode, recover the malformed message or raise; never drop it silently.",
+      "ours": "In non-strict mode, recover a malformed message whose header has text, reading the role from the header when none was given; a header of only whitespace holds no message, and one that is not valid UTF-8 raises, as upstream does when a role was given.",
       "reason": "Silent data loss.",
-      "status": "planned",
-      "tests": []
+      "status": "implemented",
+      "tests": [
+        "test/parser.test.ts > recovers a message with no <|message|> token when no role was given"
+      ]
     },
     {
       "id": "U06",
@@ -65,8 +70,10 @@
       "decision": "fix",
       "ours": "Raise in strict mode as upstream does; in non-strict mode recover the partial header the same way as U05.",
       "reason": "Non-strict mode should tolerate a truncated stream.",
-      "status": "planned",
-      "tests": []
+      "status": "implemented",
+      "tests": [
+        "test/parser.test.ts > recovers a header cut off by the end of the stream in non-strict mode"
+      ]
     },
     {
       "id": "U07",

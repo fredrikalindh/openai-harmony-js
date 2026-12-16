@@ -55,6 +55,8 @@ export type Snapshot = {
   current_content_type: string | null;
   current_content: string;
   last_content_delta: string | null;
+  state_data: unknown;
+  tokens: number[];
 };
 
 type RecordedError = { error?: string; error_kind?: string };
@@ -115,7 +117,7 @@ export function isImplemented(c: GoldenCase, subject: GoldenSubject): boolean {
 }
 
 function show(value: unknown): string {
-  const text = JSON.stringify(value);
+  const text = value === undefined ? "nothing" : JSON.stringify(value);
   return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }
 

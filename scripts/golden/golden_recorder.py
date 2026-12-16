@@ -49,7 +49,13 @@ ERROR_KINDS = [
     (r"SystemContent may only appear in system messages", "MISPLACED_SYSTEM_CONTENT"),
     (r"DeveloperContent may only appear in developer messages", "MISPLACED_DEVELOPER_CONTENT"),
     (r"Tools should have a name", "TOOL_WITHOUT_NAME"),
+    (r"channel marker present but no channel value", "EMPTY_CHANNEL"),
+    (r"message header did not contain a role", "MISSING_ROLE"),
+    (r"could not decode header", "INVALID_UTF8"),
 ]
+
+# Scenarios swallow upstream errors, so an unclassified one is collected and fails the session.
+_unclassified: list[str] = []
 
 _cases: dict[str, dict[str, Any]] = {}
 _current_test = "unknown"
@@ -60,7 +66,8 @@ def error_kind(error: Exception) -> str:
     for pattern, kind in ERROR_KINDS:
         if re.search(pattern, message):
             return kind
-    raise RuntimeError(f"unclassified upstream error, add it to ERROR_KINDS: {message!r}")
+    _unclassified.append(message)
+    return "UNCLASSIFIED"
 
 
 def to_json(value: Any) -> Any:
@@ -127,6 +134,8 @@ def _snapshot(parser: Any) -> dict[str, Any]:
         "current_content_type": parser.current_content_type,
         "current_content": parser.current_content,
         "last_content_delta": parser.last_content_delta,
+        "state_data": parser.state_data,
+        "tokens": list(parser.tokens),
     }
 
 
@@ -190,6 +199,11 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    if _unclassified:
+        session.exitstatus = 1
+        raise pytest.UsageError(
+            "unclassified upstream errors, add them to ERROR_KINDS: " + repr(sorted(set(_unclassified)))
+        )
     out = os.environ.get("GOLDEN_OUT")
     if out:
         with open(out, "w", encoding="utf-8") as f:

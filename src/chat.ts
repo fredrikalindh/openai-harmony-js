@@ -60,6 +60,10 @@ function isOneOf<T extends string>(value: unknown, options: Record<string, T>): 
   return typeof value === "string" && (Object.values(options) as string[]).includes(value);
 }
 
+export function isRole(value: unknown): value is Role {
+  return isOneOf(value, Role);
+}
+
 /** Drops keys whose value is undefined, so they are absent from the JSON, as upstream does. */
 function compact(value: Record<string, JsonValue | undefined>): JsonObject {
   return Object.fromEntries(

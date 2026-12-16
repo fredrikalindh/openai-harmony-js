@@ -10,12 +10,10 @@ TypeScript/JavaScript utilities for the GPT‑OSS Harmony format: renderers, par
 
 ### Features
 
-- Render a structured conversation to Harmony completion tokens
-- Parse token arrays back into a typed conversation
-- Tokenize raw completion strings and parse conversations directly from strings
-- Detect Harmony-formatted strings
-- Extract "analysis" (reasoning), "final", and "commentary" text from GPT‑OSS streams
-- Incremental streaming parser for live updates
+- Render conversations to `o200k_harmony` token ids, identical to upstream openai/harmony
+- Parse completion token ids back into messages, in one call or token by token with `StreamableParser`
+- Encode and decode text with the vendored `o200k_harmony` tokenizer, no extra dependencies
+- Detect Harmony-formatted strings and extract "analysis", "final" and "commentary" text from them
 - ESM-first, TypeScript types included, Node ≥ 18
 
 ### Installation
@@ -35,36 +33,44 @@ bun add openai-harmony-js
 ```ts
 import {
   Conversation,
+  HarmonyEncodingName,
   Message,
-  renderConversation,
-  parseTokens,
-  type HarmonyConversation,
+  Role,
+  SystemContent,
+  loadHarmonyEncoding,
 } from "openai-harmony-js";
 
-const convo: HarmonyConversation = Conversation.fromMessages([
-  Message.fromRoleAndContent("system", "You are a helpful assistant."),
-  Message.fromRoleAndContent("user", "Hello!"),
+const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
+const conversation = Conversation.fromMessages([
+  Message.fromRoleAndContent(Role.SYSTEM, SystemContent.new()),
+  Message.fromRoleAndContent(Role.USER, "What is 2 + 2?"),
 ]);
 
-// Render to Harmony completion tokens
-const tokens = renderConversation(convo);
+// Token ids to send to the model.
+const prompt = enc.renderConversationForCompletion(conversation, Role.ASSISTANT);
 
-// Parse tokens back to a typed structure
-const roundTripped = parseTokens(tokens);
+// The model's completion tokens, parsed back into messages.
+const completion = enc.encode("<|channel|>final<|message|>4<|return|>", { allowedSpecial: "all" });
+const messages = enc.parseMessagesFromCompletionTokens(completion, Role.ASSISTANT);
 ```
 
-### Parsing a Harmony completion string
+### Streaming completion tokens
 
-If you receive a raw completion string containing Harmony markers like `<|start|>`, `<|channel|>`, `<|message|>`, and `<|end|>`, you can tokenize and parse directly:
+`StreamableParser` consumes tokens one at a time, buffers UTF-8 split across tokens, and exposes the message in progress:
 
 ```ts
-import { tokenizeCompletionString, parseConversationFromString } from "openai-harmony-js";
+import { StreamableParser } from "openai-harmony-js";
 
-const raw = "" + "<|start|>assistant" + "<|channel|>message<|message|>Hello there!" + "<|end|>";
-
-const tokens = tokenizeCompletionString(raw);
-const conversation = parseConversationFromString(raw);
+const parser = new StreamableParser(enc, Role.ASSISTANT);
+for (const token of completion) {
+  parser.process(token);
+  if (parser.lastContentDelta !== undefined) process.stdout.write(parser.lastContentDelta);
+}
+parser.processEos();
+console.log(parser.messages, parser.currentChannel, parser.state);
 ```
+
+Pass `{ strict: false }` to recover messages whose `<|message|>` token is missing.
 
 ### Extracting reasoning/final text from streams
 
@@ -78,7 +84,7 @@ const analysis = extractReasoningContent(streamed); // "thinking..."
 const final = extractFinalContent(streamed); // prefers `final`, falls back to `commentary`
 ```
 
-### Incremental streaming parser
+### Incremental string parser (1.x)
 
 Use `HarmonyStreamParser` to accumulate partial chunks and get incremental snapshots (current analysis/final/commentary, last channel, and completeness):
 
@@ -99,73 +105,13 @@ const result2 = stream.addContent(" more<|end|>");
 const full = stream.getBuffer();
 ```
 
-### Custom delimiters
-
-By default, delimiters are `<|start|>`, `<|message|>`, and `<|end|>`. You can override them:
-
-```ts
-import { renderConversation, createParser, type HarmonyDelimiters } from "openai-harmony-js";
-
-const custom: HarmonyDelimiters = {
-  start: "<<S>>",
-  message: "<<M>>",
-  end: "<<E>>",
-};
-
-const tokens = renderConversation({ messages: [] }, { delimiters: custom });
-
-const parser = createParser();
-for (const t of tokens) parser.push(t, custom);
-const parsed = parser.finish();
-```
-
-### Roles and channels
-
-- Roles: `system`, `developer`, `user`, `assistant`, `tool`
-- Content chunk channels (structured): `message`, `reasoning`, `tool`, `function`, `error`
-- String helper channels (raw Harmony strings): `analysis`, `final`, `commentary`
-
-This library accepts structured `HarmonyMessage` content with channels suited for token rendering, and also provides string-level helpers that target the GPT‑OSS convention (`analysis`/`final`/`commentary`) for easy extraction while streaming.
-
-### Encoding (2.0, in progress)
-
-`loadHarmonyEncoding` returns upstream's `HarmonyGptOss` encoding, working on `o200k_harmony` token ids. Parsing token ids back into messages arrives with the streaming parser; until then this README's other sections describe the 1.x string format.
-
-```ts
-import {
-  Conversation,
-  HarmonyEncodingName,
-  Message,
-  Role,
-  SystemContent,
-  loadHarmonyEncoding,
-} from "openai-harmony-js";
-
-const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
-const conversation = Conversation.fromMessages([
-  Message.fromRoleAndContent(Role.SYSTEM, SystemContent.new()),
-  Message.fromRoleAndContent(Role.USER, "What is 2 + 2?"),
-]);
-const tokens = enc.renderConversationForCompletion(conversation, Role.ASSISTANT);
-const text = enc.decodeUtf8(tokens);
-```
-
 ### API reference (surface)
 
-- `renderConversation(conversation, options?) => string[]`
-- `createParser() => { push(token, delimiters?), finish() }`
-- `parseTokens(tokens, delimiters?) => HarmonyConversation`
-- `tokenizeCompletionString(input, delimiters?) => string[]`
-- `parseConversationFromString(input, delimiters?) => HarmonyConversation`
-- `isHarmonyFormat(input, delimiters?) => boolean`
-- `extractReasoningContent(input) => string`
-- `extractFinalContent(input) => string`
-- `HarmonyStreamParser` class for incremental parsing
-- `Message.fromRoleAndContent(role, content)`
-- `Conversation.fromMessages(messages)`
-- `loadHarmonyEncoding(name)`: the 2.0 token-id encoding (render, encode, decode, stop tokens)
-
-Types (partial): `HarmonyConversation`, `HarmonyMessage`, `HarmonyContentChunk`, `HarmonyRole`, `HarmonyChannel`, `HarmonyDelimiters`, `StreamParseResult`.
+- `loadHarmonyEncoding(name)`: the `HarmonyGptOss` encoding, with `render`, `renderConversation`, `renderConversationForCompletion`, `renderConversationForTraining`, `parseMessagesFromCompletionTokens`, `encode`, `encodeOrdinary`, `decode`, `decodeUtf8`, `stopTokens` and `stopTokensForAssistantActions`
+- `StreamableParser(encoding, role?, { strict? })`: `process`, `processEos`, `currentContent`, `currentRole`, `currentChannel`, `currentRecipient`, `currentContentType`, `lastContentDelta`, `messages`, `tokens`, `state` and `stateData`
+- Message model: `Role`, `Author`, `TextContent`, `SystemContent`, `DeveloperContent`, `ToolDescription`, `ToolNamespaceConfig`, `ChannelConfig`, `Message`, `Conversation`
+- String helpers: `isHarmonyFormat(input)`, `extractReasoningContent(input)`, `extractFinalContent(input)`, `extractCommentaryContent(input)` and `HarmonyStreamParser`
+- Errors: `HarmonyError`, with a `code` such as `EXPECTED_START` or `HEADER_TRAILING_TOKENS`
 
 ### Requirements
 

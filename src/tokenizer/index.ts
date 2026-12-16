@@ -1,4 +1,5 @@
 import { HarmonyError } from "../errors.js";
+import { decodeLossy, decodeStrict } from "../utf8.js";
 import { O200K_BASE_RANKS } from "./o200k-base-ranks.js";
 
 /** The named special tokens of `o200k_harmony`; ids 200014 to 201088 are `<|reserved_N|>`. */
@@ -198,14 +199,14 @@ export function decodeBytes(tokens: readonly number[]): Uint8Array {
 
 /** Decodes tokens to text, replacing invalid UTF-8 with U+FFFD. */
 export function decode(tokens: readonly number[]): string {
-  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(decodeBytes(tokens));
+  return decodeLossy(decodeBytes(tokens));
 }
 
 /** Decodes tokens to text, throwing a HarmonyError with code INVALID_UTF8 on invalid UTF-8. */
 export function decodeUtf8(tokens: readonly number[]): string {
   const bytes = decodeBytes(tokens);
   try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return decodeStrict(bytes);
   } catch {
     throw new HarmonyError("INVALID_UTF8", "Invalid utf-8 sequence in the decoded tokens");
   }

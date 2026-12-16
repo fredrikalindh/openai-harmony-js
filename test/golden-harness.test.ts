@@ -6,6 +6,7 @@ import {
   UPSTREAM_METHODS,
   type GoldenCase,
   type GoldenSubject,
+  type MessageJson,
   type ParserHandle,
   type Snapshot,
   type StreamCase,
@@ -19,6 +20,7 @@ type Mutations = {
   result?: (value: unknown) => unknown;
   snapshot?: (snapshot: Snapshot) => Snapshot;
   errorCode?: (code: string) => string;
+  messages?: (messages: MessageJson[]) => MessageJson[];
 };
 
 /** Replays upstream's own recordings, optionally passed through mutations. */
@@ -27,6 +29,7 @@ function oracle(mutations: Mutations = {}): GoldenSubject {
     result = (v: unknown) => v,
     snapshot = (s: Snapshot) => s,
     errorCode = (c: string) => c,
+    messages = (m: MessageJson[]) => m,
   } = mutations;
   const calls = new Map<string, GoldenCase>();
   const streams: StreamCase[] = [];
@@ -70,7 +73,7 @@ function oracle(mutations: Mutations = {}): GoldenSubject {
         if (s === undefined) throw new Error("no recording");
         return snapshot(s);
       },
-      messages: () => recorded?.messages ?? [],
+      messages: () => messages(recorded?.messages ?? []),
     };
   };
   return { methods, createParser };
@@ -131,6 +134,12 @@ describe("golden harness", () => {
     expect(expected.length).toBeGreaterThan(0);
     const failing = failingIds(oracle({ errorCode: () => "SOMETHING_ELSE" }));
     expect(failing).toEqual(expect.arrayContaining(expected));
+  });
+
+  it("catches a planted regression: a stream yields one message more than upstream", () => {
+    const extra = { role: "assistant", name: null, content: [{ type: "text", text: "extra" }] };
+    const failing = failingIds(oracle({ messages: (m) => [...m, extra] }));
+    expect(failing).toEqual(idsWhere((c) => c.kind === "stream"));
   });
 
   it("reports every case when the package provides nothing", () => {

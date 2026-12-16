@@ -1,5 +1,12 @@
 {
   "test_extra_cases::test_divergence_recipient_all::render@8c5ccc0819": ["U03"],
   "test_extra_cases::test_schema_numbers_and_key_order::render@4491adf087": ["L01"],
-  "test_extra_cases::test_schema_numbers_and_key_order::render@fca3e7311a": ["L02"]
+  "test_extra_cases::test_schema_numbers_and_key_order::render@fca3e7311a": ["L02"],
+  "test_extra_cases::test_divergence_tool_message_without_recipient::parse_messages_from_completion_tokens@3168bc2feb": ["U01"],
+  "test_extra_cases::test_divergence_named_user_author::parse_messages_from_completion_tokens@a0431f7934": ["U02"],
+  "test_extra_cases::test_divergence_missing_message_token_without_role::stream@b00b3239ea": ["U05"],
+  "test_extra_cases::test_divergence_eos_inside_header::stream@d0253a3ebd": ["U06"],
+  "test_extra_cases::test_parser_header_edges::parse_messages_from_completion_tokens@88bafd38a8": ["U01"],
+  "test_extra_cases::test_parser_header_edges::parse_messages_from_completion_tokens@b2877b3f24": ["U01"],
+  "test_extra_cases::test_divergence_missing_message_token_without_role::stream@afbc4aaef4": ["U05"]
 }
