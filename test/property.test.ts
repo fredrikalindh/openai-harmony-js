@@ -10,6 +10,7 @@ import {
   StreamableParser,
   loadHarmonyEncoding,
 } from "../src/index";
+import { mergeByHeap, mergeByScan } from "../src/tokenizer/index";
 
 const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
 /** FC_SEED=<seed> replays a failing run with the seed fast-check printed. */
@@ -193,5 +194,35 @@ describe("properties of the renderer and parser", () => {
       RUNS,
     );
     expect(endedFinal).toBeGreaterThan(0);
+  });
+});
+
+/** Few distinct characters, so long pieces merge deeply, plus raw bytes that merge little. */
+const ALPHABETS = [
+  [" "],
+  [" ", "\n", "\t"],
+  ["a", "b"],
+  ["x"],
+  ["e", "t", "a", "o", "i", "n", " "],
+  ["a", "é", "東", "🎉", " "],
+];
+const pieceBytes = fc.oneof(
+  ...ALPHABETS.map((alphabet) =>
+    fc
+      .array(fc.constantFrom(...alphabet), { minLength: 1, maxLength: 300 })
+      .map((chars) => [...new TextEncoder().encode(chars.join(""))]),
+  ),
+  fc.array(fc.integer({ min: 0, max: 255 }), { minLength: 1, maxLength: 300 }),
+);
+
+describe("properties of the tokenizer", () => {
+  it("merges a piece of any length to the same tokens with the heap as with the scan", () => {
+    fc.assert(
+      fc.property(pieceBytes, (bytes) => {
+        const piece = String.fromCharCode(...bytes);
+        expect(mergeByHeap(piece)).toEqual(mergeByScan(piece));
+      }),
+      RUNS,
+    );
   });
 });
