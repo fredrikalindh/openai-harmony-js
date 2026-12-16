@@ -65,15 +65,19 @@
       "id": "A07",
       "sentence": "Upstream's encoding name is `HarmonyGptOss` (Python enum member `HARMONY_GPT_OSS`); this package accepts only the string `\"HARMONY_GPT_OSS\"`.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/render.test.ts > loads the encoding by upstream's name and reports its limits"
+      ]
     },
     {
       "id": "A08",
       "sentence": "Upstream's encoding reports `name`, `tokenizer_name` (`o200k_harmony`), context size 1,048,576 and `max_message_tokens`; this package's encoding object has none of these.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/render.test.ts > loads the encoding by upstream's name and reports its limits"
+      ]
     },
     {
       "id": "A09",
@@ -89,85 +93,100 @@
       "id": "A10",
       "sentence": "This package's encoding facade ignores the `role` argument of `renderConversationForCompletion` and `parseMessagesFromCompletionTokens`.",
       "evidence": "seen",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": ["test/render.test.ts > renders for the next turn's role it is given"]
     },
     {
       "id": "R01",
       "sentence": "`renderConversation` emits invented payload strings (`text:message:hi`, `tool:ns:name:{json}`) instead of Harmony text, so `user: \"hi\"` renders as `<|start|>user<|message|>text:message:hi<|end|>`.",
       "evidence": "seen",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/render.test.ts > renders text as Harmony tokens rather than a private string format",
+        "test/render.test.ts > matches every render case recorded from upstream"
+      ]
     },
     {
       "id": "R02",
       "sentence": "Upstream's `render_conversation_for_completion` appends `<|start|>` plus the next-turn role; this package has no equivalent and its facade returns `[]` for an empty conversation.",
       "evidence": "seen",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": ["test/render.test.ts > appends the next turn's role for completion"]
     },
     {
       "id": "R03",
       "sentence": "Upstream's `render_conversation_for_training` replaces the final `<|end|>` with `<|return|>` when the last message is an assistant `final`; this package has no equivalent.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": ["test/render.test.ts > ends a final training example with <|return|>"]
     },
     {
       "id": "R04",
       "sentence": "Upstream can render a single message (`render`) and a conversation without a next role (`render_conversation`, with a config); this package has only one whole-conversation renderer.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": ["test/render.test.ts > renders single messages and whole conversations"]
     },
     {
       "id": "R05",
       "sentence": "Upstream renders the header as role (or the tool's name for tool messages), `:name` for named authors, ` to=<recipient>` (skipped for `all`), `<|channel|><channel>`, then the content type, with `<|constrain|>` emitted as a special token; this package renders only the role.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": ["test/render.test.ts > renders every header part in upstream's order"]
     },
     {
       "id": "R06",
       "sentence": "Upstream ends an assistant message that has a recipient with `<|call|>` and every other message with `<|end|>`; this package always uses `<|end|>`.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/render.test.ts > ends assistant messages to a recipient with <|call|> and everything else with <|end|>"
+      ]
     },
     {
       "id": "R07",
       "sentence": "Upstream renders system content as identity, `Knowledge cutoff:`, `Current date:`, `Reasoning: <effort>`, a `# Tools` section and `# Valid channels: ...`, plus the \"Calls to these tools must go to the commentary channel: 'functions'.\" line when any developer message has function tools; this package cannot render a system message body.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/render.test.ts > renders system content with upstream's sections",
+        "test/render.test.ts > matches every render case recorded from upstream"
+      ]
     },
     {
       "id": "R08",
       "sentence": "Upstream renders developer content as `# Instructions` followed by the instructions and a `# Tools` section; this package has no equivalent.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": ["test/render.test.ts > renders developer instructions and function tools"]
     },
     {
       "id": "R09",
       "sentence": "Upstream converts each tool's JSON Schema to a TypeScript-like signature (objects, required vs optional, `oneOf`, `nullable`, string enums, array types, `integer` as `number`, title/description/examples/default comments); this package has no tool schema rendering.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/render.test.ts > renders JSON schemas as upstream's TypeScript-like signatures, quirks included",
+        "test/render.test.ts > matches every render case recorded from upstream"
+      ]
     },
     {
       "id": "R10",
       "sentence": "Upstream drops `analysis` messages by default (`auto_drop_analysis=True`) when the last assistant message is `final`; this package never drops anything.",
       "evidence": "seen",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/render.test.ts > drops analysis before the first final message, as upstream's code does"
+      ]
     },
     {
       "id": "R11",
       "sentence": "Upstream refuses `SystemContent` outside system messages, `DeveloperContent` outside developer messages and tool messages without an author name; this package has no such checks.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/render.test.ts > rejects content in the wrong kind of message and tool messages without a name"
+      ]
     },
     {
       "id": "R12",
@@ -324,8 +343,11 @@
       "id": "F02",
       "sentence": "Upstream groups tools by namespace (`functions` for developer function tools) and renders each as `namespace X { type f = (_: {...}) => any; }`; this package represents a tool call only as an ad hoc `{namespace, name, arguments}` chunk.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/render.test.ts > renders developer instructions and function tools",
+        "test/render.test.ts > renders tool namespaces sorted by name, as upstream does"
+      ]
     },
     {
       "id": "E01",

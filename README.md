@@ -127,14 +127,27 @@ const parsed = parser.finish();
 
 This library accepts structured `HarmonyMessage` content with channels suited for token rendering, and also provides string-level helpers that target the GPT‑OSS convention (`analysis`/`final`/`commentary`) for easy extraction while streaming.
 
-### Encoding facade
+### Encoding (2.0, in progress)
+
+`loadHarmonyEncoding` returns upstream's `HarmonyGptOss` encoding, working on `o200k_harmony` token ids. Parsing token ids back into messages arrives with the streaming parser; until then this README's other sections describe the 1.x string format.
 
 ```ts
-import { loadHarmonyEncoding } from "openai-harmony-js";
+import {
+  Conversation,
+  HarmonyEncodingName,
+  Message,
+  Role,
+  SystemContent,
+  loadHarmonyEncoding,
+} from "openai-harmony-js";
 
-const enc = loadHarmonyEncoding("HARMONY_GPT_OSS");
-const tokens = enc.renderConversationForCompletion({ messages: [] });
-const parsed = enc.parseMessagesFromCompletionTokens(tokens);
+const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
+const conversation = Conversation.fromMessages([
+  Message.fromRoleAndContent(Role.SYSTEM, SystemContent.new()),
+  Message.fromRoleAndContent(Role.USER, "What is 2 + 2?"),
+]);
+const tokens = enc.renderConversationForCompletion(conversation, Role.ASSISTANT);
+const text = enc.decodeUtf8(tokens);
 ```
 
 ### API reference (surface)
@@ -150,7 +163,7 @@ const parsed = enc.parseMessagesFromCompletionTokens(tokens);
 - `HarmonyStreamParser` class for incremental parsing
 - `Message.fromRoleAndContent(role, content)`
 - `Conversation.fromMessages(messages)`
-- `loadHarmonyEncoding(name)`
+- `loadHarmonyEncoding(name)`: the 2.0 token-id encoding (render, encode, decode, stop tokens)
 
 Types (partial): `HarmonyConversation`, `HarmonyMessage`, `HarmonyContentChunk`, `HarmonyRole`, `HarmonyChannel`, `HarmonyDelimiters`, `StreamParseResult`.
 

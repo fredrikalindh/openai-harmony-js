@@ -133,9 +133,14 @@ export function encodeOrdinary(text: string): number[] {
   const { encoder } = loadVocabulary();
   const tokens: number[] = [];
   for (const match of text.matchAll(PRE_TOKENIZER)) {
-    tokens.push(...bytePairEncode(toBinaryString(utf8.encode(match[0])), encoder));
+    appendAll(tokens, bytePairEncode(toBinaryString(utf8.encode(match[0])), encoder));
   }
   return tokens;
+}
+
+/** Appends without spreading, which would exceed the engine's argument limit on long inputs. */
+export function appendAll(out: number[], items: readonly number[]): void {
+  for (const item of items) out.push(item);
 }
 
 /**
@@ -156,10 +161,11 @@ export function encode(
     if (id === undefined) continue;
     onSpecial?.(match[0]);
     if (!isAllowed(match[0])) continue;
-    tokens.push(...encodeOrdinary(text.slice(start, match.index)), id);
+    appendAll(tokens, encodeOrdinary(text.slice(start, match.index)));
+    tokens.push(id);
     start = match.index + match[0].length;
   }
-  tokens.push(...encodeOrdinary(text.slice(start)));
+  appendAll(tokens, encodeOrdinary(text.slice(start)));
   return tokens;
 }
 

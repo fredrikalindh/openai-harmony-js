@@ -1,21 +1,11 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-import { HarmonyError, loadHarmonyEncoding } from "../src/index";
+import { thrown } from "./harmony-error";
+import { loadHarmonyEncoding } from "../src/index";
 import { O200K_BASE_RANKS, O200K_BASE_SHA256 } from "../src/tokenizer/o200k-base-ranks";
 
 const enc = loadHarmonyEncoding("HARMONY_GPT_OSS");
-
-/** The HarmonyError that `fn` throws; fails the test when it throws nothing or something else. */
-function thrown(fn: () => unknown): HarmonyError {
-  try {
-    fn();
-  } catch (error) {
-    if (error instanceof HarmonyError) return error;
-    throw new Error(`expected a HarmonyError, got ${String(error)}`);
-  }
-  throw new Error("expected a HarmonyError, but nothing was thrown");
-}
 
 describe("o200k_harmony tokenizer", () => {
   it("vendors the exact vocabulary upstream pins", () => {

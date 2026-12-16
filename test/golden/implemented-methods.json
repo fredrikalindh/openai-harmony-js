@@ -3,6 +3,10 @@
   "decode_utf8",
   "encode",
   "is_special_token",
+  "render",
+  "render_conversation",
+  "render_conversation_for_completion",
+  "render_conversation_for_training",
   "stop_tokens",
   "stop_tokens_for_assistant_actions"
 ]

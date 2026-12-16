@@ -22,5 +22,6 @@ const text = "<|start|>user<|message|>Hello<|end|>";
 const tokens = encoding.encode(text, { allowedSpecial: "all" });
 assert.deepEqual(tokens.slice(0, 3), [200006, 1428, 200008]);
 assert.equal(encoding.decodeUtf8(tokens), text);
+assert.deepEqual(encoding.render(mod.Message.fromRoleAndContent(mod.Role.USER, "Hello")), tokens);
 
 console.log(`smoke ok: ${pkg.name}@${pkg.version} on Node ${process.version}`);

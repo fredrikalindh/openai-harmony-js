@@ -302,3 +302,71 @@ def test_data_model_conversation():
         ]
     )
     ENC.render_conversation(convo)
+
+
+def test_render_edge_cases():
+    """Description line endings, namespace ordering by code point, and unusual schema shapes."""
+    def namespace(name, description=None):
+        return ToolNamespaceConfig(
+            name=name, description=description, tools=[ToolDescription.new("t", "T.\r\nSecond line.\n")]
+        )
+
+    developer = DeveloperContent.new()
+    for name in ["ab", "a", "\U0001F600ns", "\uffffns", "Zed"]:
+        developer = developer.with_tools(namespace(name, "Line one.\r\nLine two.\n"))
+    developer = developer.with_tools(ToolNamespaceConfig(name="plain", description="No tools.\n", tools=[]))
+    ENC.render(Message.from_role_and_content(Role.DEVELOPER, developer))
+
+    schemas = [
+        {"oneOf": [
+            {"type": "string", "description": "S.", "default": "d"},
+            {"type": "string", "enum": ["a"], "default": "a"},
+            {"type": "number", "default": 1.5},
+            {"type": "boolean", "nullable": True},
+        ]},
+        {"type": ["integer", "null"]},
+        {"type": []},
+        {"type": "null"},
+        {"type": 5},
+        {"type": "string", "enum": [1, 2]},
+        {
+            "type": "object",
+            "properties": {
+                "weird": {"oneOf": "not a list", "description": "Ignored."},
+                "choice": {
+                    "description": "Pick.",
+                    "default": "x",
+                    "enum": ["x"],
+                    "oneOf": [{"type": "string", "default": "y", "enum": ["y"]}, {"type": "number", "default": 2}],
+                },
+                "items_free": {"type": "array"},
+                "nested_list": {"type": "array", "items": {"type": "object", "properties": {"k": {"type": "string"}}}},
+            },
+        },
+    ]
+    tools = [ToolDescription.new(f"s{i}", "Schema.", schema) for i, schema in enumerate(schemas)]
+    ENC.render(Message.from_role_and_content(Role.DEVELOPER, DeveloperContent.new().with_function_tools(tools)))
+
+
+def test_schema_numbers_and_key_order():
+    """Number display in schema defaults; integral floats and integer-like keys are JS limits L01/L02."""
+    numbers = {
+        "type": "object",
+        "properties": {
+            "half": {"type": "number", "default": 0.5},
+            "tiny": {"type": "number", "default": 1e-6},
+            "small": {"type": "number", "default": 0.00001},
+            "smaller": {"type": "number", "default": 1.5e-7},
+            "decimal": {"type": "number", "default": -123.456},
+            "count": {"type": "integer", "default": 7},
+            "list": {"type": "array", "default": [1, 0.25, -3]},
+        },
+    }
+    lone_cr = ToolDescription.new("cr", "Ends with a lone carriage return\r", numbers)
+    ENC.render(Message.from_role_and_content(Role.DEVELOPER, DeveloperContent.new().with_function_tools([lone_cr])))
+
+    integral_float = ToolDescription.new("f", "F.", {"type": "object", "properties": {"x": {"type": "number", "default": 1.0}}})
+    ENC.render(Message.from_role_and_content(Role.DEVELOPER, DeveloperContent.new().with_function_tools([integral_float])))
+
+    integer_keys = ToolDescription.new("k", "K.", {"type": "object", "properties": {"b": {"type": "string"}, "10": {"type": "string"}}})
+    ENC.render(Message.from_role_and_content(Role.DEVELOPER, DeveloperContent.new().with_function_tools([integer_keys])))

@@ -1,1 +1,5 @@
-{}
+{
+  "test_extra_cases::test_divergence_recipient_all::render@8c5ccc0819": ["U03"],
+  "test_extra_cases::test_schema_numbers_and_key_order::render@4491adf087": ["L01"],
+  "test_extra_cases::test_schema_numbers_and_key_order::render@fca3e7311a": ["L02"]
+}

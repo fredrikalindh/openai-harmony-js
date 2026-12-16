@@ -83,7 +83,7 @@ def main() -> int:
         print(f"{CASES_FILE.relative_to(REPO_ROOT)} matches upstream")
         return 0
     def by_id(text: str) -> dict[str, dict]:
-        return {c["id"]: c for c in map(json.loads, text.splitlines()[1:])}
+        return {c["id"]: c for c in map(json.loads, text.rstrip("\n").split("\n")[1:])}
 
     old, new = by_id(committed), by_id(rendered)
     changed = sorted(i for i in old.keys() & new.keys() if old[i] != new[i])

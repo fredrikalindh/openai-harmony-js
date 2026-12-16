@@ -22,8 +22,18 @@ const DIVERGENCE_KINDS = [
   "upstream-quirk",
   "upstream-unusable",
   "js-only",
+  "js-limitation",
 ] as const;
-const DIVERGENCE_DECISIONS = ["fix", "match", "avoid", "keep", "remove"] as const;
+const DIVERGENCE_DECISIONS = ["fix", "match", "avoid", "keep", "remove", "accept"] as const;
+
+/** The id letter of each divergence kind. */
+const DIVERGENCE_PREFIX: Record<(typeof DIVERGENCE_KINDS)[number], string> = {
+  "upstream-bug": "U",
+  "upstream-quirk": "U",
+  "upstream-unusable": "U",
+  "js-only": "J",
+  "js-limitation": "L",
+};
 const DIVERGENCE_STATUSES = ["planned", "implemented"] as const;
 
 export type Evidence = (typeof EVIDENCE)[number];
@@ -99,8 +109,8 @@ const GAP_RULES: EntryRules = {
 };
 
 const DIVERGENCE_RULES: EntryRules = {
-  idPattern: /^[UJ]\d{2}$/,
-  idHint: '"U" (upstream) or "J" (JS-only) plus two digits',
+  idPattern: /^[UJL]\d{2}$/,
+  idHint: '"U" (upstream), "J" (JS-only) or "L" (JS limitation) plus two digits',
   sentences: ["subject", "ours", "reason"],
   enums: {
     kind: DIVERGENCE_KINDS,
@@ -193,10 +203,10 @@ export function parseLedger(read: FileReader): ParseResult {
   gaps.forEach((raw, i) => problems.push(...checkEntry(raw, `gaps[${i}]`, GAP_RULES, read)));
   divergences.forEach((raw, i) => {
     problems.push(...checkEntry(raw, `divergences[${i}]`, DIVERGENCE_RULES, read));
-    if (isRecord(raw) && typeof raw["id"] === "string") {
-      const isJsOnly = raw["kind"] === "js-only";
-      if (isJsOnly !== raw["id"].startsWith("J")) {
-        problems.push(`${raw["id"]}: js-only entries use "J" ids and upstream entries use "U" ids`);
+    if (isRecord(raw) && typeof raw["id"] === "string" && isOneOf(raw["kind"], DIVERGENCE_KINDS)) {
+      const prefix = DIVERGENCE_PREFIX[raw["kind"]];
+      if (!raw["id"].startsWith(prefix)) {
+        problems.push(`${raw["id"]}: ${raw["kind"]} entries use "${prefix}" ids`);
       }
     }
   });

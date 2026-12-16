@@ -1,18 +1,4 @@
-import {
-  encodeText,
-  stopTokens,
-  stopTokensForAssistantActions,
-  type EncodeOptions,
-} from "./encoding.js";
 import { HarmonyError } from "./errors.js";
-import {
-  decode,
-  decodeBytes,
-  decodeUtf8,
-  encodeOrdinary,
-  isSpecialToken,
-  specialTokens,
-} from "./tokenizer/index.js";
 
 export { HarmonyError } from "./errors.js";
 export {
@@ -37,7 +23,11 @@ export type {
   SystemContentFields,
   ToolNamespaces,
 } from "./chat.js";
-export type { EncodeOptions } from "./encoding.js";
+export type { EncodeOptions } from "./formatting.js";
+export { HarmonyEncodingName, loadHarmonyEncoding } from "./harmony-encoding.js";
+export type { HarmonyEncoding } from "./harmony-encoding.js";
+export { jsonSchemaToTypescript } from "./render.js";
+export type { RenderConversationConfig, RenderOptions } from "./render.js";
 
 /**
  * Marker strings used to delimit roles and message payloads in a Harmony-encoded stream.
@@ -98,7 +88,7 @@ export type HarmonyConversation = {
 /**
  * Options that influence rendering of a conversation into tokens.
  */
-export type RenderOptions = {
+export type HarmonyRenderOptions = {
   delimiters?: HarmonyDelimiters;
 };
 
@@ -137,7 +127,7 @@ function isHarmonyChannel(value: string): value is HarmonyChannel {
  */
 export function renderConversation(
   conversation: HarmonyConversation,
-  options?: RenderOptions,
+  options?: HarmonyRenderOptions,
 ): string[] {
   const delims = options?.delimiters ?? DEFAULT_DELIMS;
   const tokens: string[] = [];
@@ -507,65 +497,6 @@ export const AllRoles: readonly HarmonyRole[] = [
   "assistant",
   "tool",
 ];
-
-/**
- * Identifier for supported Harmony encodings.
- */
-export type HarmonyEncodingName = "HARMONY_GPT_OSS";
-
-/**
- * Functions that encode/decode a Harmony conversation for a particular target.
- */
-export type HarmonyEncoding = {
-  renderConversationForCompletion: (
-    conversation: HarmonyConversation,
-    role: HarmonyRole,
-  ) => string[];
-  parseMessagesFromCompletionTokens: (tokens: string[], role: HarmonyRole) => HarmonyConversation;
-  /** Encodes text to `o200k_harmony` token ids; special-token text raises unless allowed. */
-  encode: (text: string, options?: EncodeOptions) => number[];
-  /** Encodes text treating special-token text as ordinary text. */
-  encodeOrdinary: (text: string) => number[];
-  /** Decodes token ids, replacing invalid UTF-8 with U+FFFD. */
-  decode: (tokens: readonly number[]) => string;
-  /** Decodes token ids, throwing a HarmonyError (INVALID_UTF8) on invalid UTF-8. */
-  decodeUtf8: (tokens: readonly number[]) => string;
-  decodeBytes: (tokens: readonly number[]) => Uint8Array;
-  isSpecialToken: (token: number) => boolean;
-  specialTokens: () => string[];
-  stopTokens: () => number[];
-  stopTokensForAssistantActions: () => number[];
-};
-
-/**
- * Loads an encoder/decoder implementation for the given encoding name.
- *
- * Currently only `HARMONY_GPT_OSS` is supported.
- */
-export function loadHarmonyEncoding(name: HarmonyEncodingName): HarmonyEncoding {
-  // Untyped JavaScript callers can pass any string.
-  const requested: string = name;
-  if (requested !== "HARMONY_GPT_OSS") {
-    throw new HarmonyError("UNKNOWN_ENCODING", "Unknown encoding: " + requested);
-  }
-  return {
-    renderConversationForCompletion(conversation: HarmonyConversation): string[] {
-      return renderConversation(conversation);
-    },
-    parseMessagesFromCompletionTokens(tokens: string[]): HarmonyConversation {
-      return parseTokens(tokens);
-    },
-    encode: encodeText,
-    encodeOrdinary,
-    decode,
-    decodeUtf8,
-    decodeBytes,
-    isSpecialToken,
-    specialTokens,
-    stopTokens,
-    stopTokensForAssistantActions,
-  };
-}
 
 // ---- Streaming support for GPT-OSS Harmony strings ----
 

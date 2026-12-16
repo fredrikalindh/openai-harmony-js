@@ -97,9 +97,9 @@ describe("parity ledger", () => {
         "Q01: id must be an area letter (A, R, X, S, T, C, F, E) plus two digits",
         "Q01: sentence must be one sentence ending with a period",
         "A02: status must be one of open, closed",
-        "U01: kind must be one of upstream-bug, upstream-quirk, upstream-unusable, js-only",
-        "U01: decision must be one of fix, match, avoid, keep, remove",
-        'U02: js-only entries use "J" ids and upstream entries use "U" ids',
+        "U01: kind must be one of upstream-bug, upstream-quirk, upstream-unusable, js-only, js-limitation",
+        "U01: decision must be one of fix, match, avoid, keep, remove, accept",
+        'U02: js-only entries use "J" ids',
       ]);
     });
 

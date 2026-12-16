@@ -41,7 +41,7 @@ CI runs all of the above on every pull request. Then, on Node 18, 20 and 22, it 
 `parity/` tracks every known difference from upstream as data. `test/parity-ledger.test.ts` validates it and checks that the generated README is current.
 
 - `gaps.json`: one plain-English sentence per gap between upstream and this package, with evidence (`seen` when observed by running code, `code` when found by reading code only) and a status. An id starts with its area's letter: `A` API surface, `R` rendering, `X` parsing, `S` streaming, `T` special tokens, `C` roles and channels, `F` tool schemas, `E` errors.
-- `divergences.json`: deliberate differences, either upstream bugs we fix (`U` ids, decision `fix`), upstream quirks we match on purpose (decision `match`), or JS-only features (`J` ids).
+- `divergences.json`: deliberate differences: upstream bugs we fix (`U` ids, decision `fix`), upstream quirks we match on purpose (decision `match`), JS-only features (`J` ids), and JS limitations we accept (`L` ids), such as JS numbers not telling `1.0` from `1`.
 - `README.md`: generated from the JSON by `bun run parity:render`; never edit it by hand.
 
 To close a gap, set its `status` to `closed` and list the tests that prove it as `test/<file>.test.ts > <it() or test() title>`, then run `bun run parity:render`. To implement a divergence, set its `status` to `implemented` with the tests that pin our behavior. Record a newly found gap under a new id as `open`.

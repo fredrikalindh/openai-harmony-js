@@ -5,7 +5,6 @@ import {
   HarmonyStreamParser,
   extractFinalContent,
   extractReasoningContent,
-  loadHarmonyEncoding,
   parseConversationFromString,
   renderConversation,
   type HarmonyMessage,
@@ -132,23 +131,6 @@ describe("integration tests", () => {
 
       const finalContent = extractFinalContent(conversationString);
       expect(finalContent).toContain("Chloroplasts are the organelles"); // Should get last final
-    });
-  });
-
-  describe("encoding integration", () => {
-    it("matches Python API patterns", () => {
-      // Simulate Python-style usage
-      const enc = loadHarmonyEncoding("HARMONY_GPT_OSS");
-
-      const conversation = legacyConversation([
-        legacyMessage("system", "You are helpful."),
-        legacyMessage("user", "Hello!"),
-      ]);
-
-      const tokens = enc.renderConversationForCompletion(conversation, "assistant");
-      const parsed = enc.parseMessagesFromCompletionTokens(tokens, "assistant");
-
-      expect(parsed).toEqual(conversation);
     });
   });
 

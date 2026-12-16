@@ -30,8 +30,8 @@
       "decision": "fix",
       "ours": "Treat recipient `all` as no recipient, so the message ends with `<|end|>`.",
       "reason": "A message to everyone is not a tool call.",
-      "status": "planned",
-      "tests": []
+      "status": "implemented",
+      "tests": ["test/render.test.ts > treats recipient all as no recipient"]
     },
     {
       "id": "U04",
@@ -41,8 +41,10 @@
       "decision": "match",
       "ours": "Match upstream's code byte for byte: drop analysis only before the first `final`.",
       "reason": "User decision (2026-12-15): rendered prompts must match what upstream produces, not what its docs describe.",
-      "status": "planned",
-      "tests": []
+      "status": "implemented",
+      "tests": [
+        "test/render.test.ts > drops analysis before the first final message, as upstream's code does"
+      ]
     },
     {
       "id": "U05",
@@ -74,8 +76,10 @@
       "decision": "match",
       "ours": "Match upstream byte for byte.",
       "reason": "Model prompts depend on these bytes.",
-      "status": "planned",
-      "tests": []
+      "status": "implemented",
+      "tests": [
+        "test/render.test.ts > renders JSON schemas as upstream's TypeScript-like signatures, quirks included"
+      ]
     },
     {
       "id": "U08",
@@ -143,6 +147,32 @@
       "status": "implemented",
       "tests": [
         "test/chat.test.ts > reads absent system fields as absent, like upstream's Rust core"
+      ]
+    },
+    {
+      "id": "L01",
+      "kind": "js-limitation",
+      "subject": "Upstream prints a schema default of 1.0 as 1.0 and of 1 as 1, because its JSON keeps integers and floats apart.",
+      "evidence": "seen",
+      "decision": "accept",
+      "ours": "Print integral numbers as integers, since a JS number cannot tell 1.0 from 1; other numbers print exactly as upstream does.",
+      "reason": "JSON numbers in JS have no integer or float type to keep.",
+      "status": "implemented",
+      "tests": [
+        "test/render.test.ts > prints integral numbers as integers, since JS cannot tell 1.0 from 1"
+      ]
+    },
+    {
+      "id": "L02",
+      "kind": "js-limitation",
+      "subject": "Upstream renders schema properties in the order they were written, including integer-like keys such as \"10\".",
+      "evidence": "seen",
+      "decision": "accept",
+      "ours": "Render integer-like property keys first, in ascending order, because JS objects order their keys that way.",
+      "reason": "A plain JS object cannot keep integer-like keys in insertion order.",
+      "status": "implemented",
+      "tests": [
+        "test/render.test.ts > lists integer-like property keys first, as JS objects order them"
       ]
     }
   ]

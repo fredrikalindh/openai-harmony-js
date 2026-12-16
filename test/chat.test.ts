@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { loadGolden, type GoldenCase } from "./golden/run";
+import { thrown } from "./harmony-error";
 import {
   Author,
   ChannelConfig,
   Conversation,
   DeveloperContent,
-  HarmonyError,
   Message,
   ReasoningEffort,
   Role,
@@ -42,16 +42,6 @@ function recordedJson(): Recorded[] {
     if (c.method === "parse_messages_from_completion_tokens") addMessages(c, c.result);
   }
   return out;
-}
-
-function thrown(fn: () => unknown): HarmonyError {
-  try {
-    fn();
-  } catch (error) {
-    if (error instanceof HarmonyError) return error;
-    throw new Error(`expected a HarmonyError, got ${String(error)}`);
-  }
-  throw new Error("expected a HarmonyError, but nothing was thrown");
 }
 
 function texts(message: Message): string[] {
