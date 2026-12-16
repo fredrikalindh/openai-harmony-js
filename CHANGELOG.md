@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fixed: encoding a long run of one character, such as 50,000 spaces, took seconds because the byte-pair merge was quadratic in the run's length. Pieces of 100 bytes or more now merge with a heap, as tiktoken does (upstream PRs #148 and #160); the tokens are unchanged.
+- Fixed: encoding a long run of one character, such as 50,000 spaces, took seconds because the byte-pair merge was quadratic in the run's length. The merge now uses a heap, as tiktoken does for long pieces (upstream PRs #148 and #160), and runs in O(n log n); the tokens are unchanged.
 
 ## 2.0.0
 
