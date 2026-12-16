@@ -102,14 +102,11 @@ const lossy = new TextDecoder("utf-8", { ignoreBOM: true });
 function bodyText(tokens: number[]): string {
   const runs: Uint8Array[][] = [[]];
   for (const token of tokens) {
-    let bytes: Uint8Array | undefined;
     try {
-      bytes = enc.decodeBytes([token]);
+      runs.at(-1)?.push(enc.decodeBytes([token]));
     } catch {
-      bytes = undefined;
+      runs.push([]);
     }
-    if (bytes === undefined) runs.push([]);
-    else runs.at(-1)?.push(bytes);
   }
   return runs.map((run) => lossy.decode(Buffer.concat(run))).join("\ufffd");
 }

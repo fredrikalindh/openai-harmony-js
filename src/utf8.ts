@@ -60,24 +60,11 @@ export function decodeWholeCharacters(bytes: readonly number[]): {
   let rest = bytes;
   for (;;) {
     const check = checkUtf8(rest);
-    switch (check.kind) {
-      case "valid":
-        if (rest.length > 0) pieces.push(decodeLossy(rest));
-        return { pieces, rest: [] };
-      case "incomplete":
-        if (check.validUpTo > 0) pieces.push(decodeLossy(rest.slice(0, check.validUpTo)));
-        return { pieces, rest: rest.slice(check.validUpTo) };
-      case "invalid":
-        if (check.validUpTo > 0) pieces.push(decodeLossy(rest.slice(0, check.validUpTo)));
-        pieces.push("\ufffd");
-        rest = rest.slice(check.validUpTo + check.errorLen);
-        break;
-      /* v8 ignore next 4 -- @preserve: the exhaustive switch makes this unreachable */
-      default: {
-        const unknown: never = check;
-        throw new Error(`Unknown UTF-8 check: ${JSON.stringify(unknown)}`);
-      }
-    }
+    const validEnd = check.kind === "valid" ? rest.length : check.validUpTo;
+    if (validEnd > 0) pieces.push(decodeLossy(rest.slice(0, validEnd)));
+    if (check.kind !== "invalid") return { pieces, rest: rest.slice(validEnd) };
+    pieces.push("\ufffd");
+    rest = rest.slice(validEnd + check.errorLen);
   }
 }
 

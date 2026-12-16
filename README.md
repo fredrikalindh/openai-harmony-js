@@ -355,12 +355,12 @@ Names follow upstream Python's in camelCase: `render_conversation_for_completion
 
 ### Where parsing intentionally differs from upstream
 
-Four parsing behaviors differ from upstream [openai/harmony](https://github.com/openai/harmony) on purpose. Rendering, and so everything the model sees, is unchanged. Each one is recorded in [parity/divergences.json](parity/divergences.json) with the tests that pin it.
+These four parsing behaviors are deliberate and are recorded in [parity/divergences.json](parity/divergences.json), with the tests that pin them. Rendering, and so everything the model sees, is unchanged.
 
 - **U10:** `<|channel|>final <|constrain|>json` with no recipient parses with content type `<|constrain|>json` and no recipient. Upstream reads `<|constrain|>json` as the recipient, so a structured final answer looks like a tool call (upstream PR #144).
 - **U11:** After an invalid UTF-8 sequence, the rest of that token's text arrives in the same `lastContentDelta`. Upstream holds it back, so text built from deltas can miss text the finished message has (upstream PR #162).
-- **U12:** An unknown token id inside a message reads as one U+FFFD, and the rest of the message is kept. Upstream turns the unknown id and everything after it in the message into a single U+FFFD.
-- **U13:** `StreamableParser.process` throws `HarmonyError` `INVALID_TOKEN` for a value that is not a token id (a non-integer, a negative number, or 2^32 or more) and changes nothing. Upstream's Python binding rejects the same values with a `TypeError` or `OverflowError`; 2.0.0 accepted them silently.
+- **U12:** An unknown token id inside a message reads as U+FFFD, and the text after it still arrives. Upstream turns the unknown id and everything after it in the message into one U+FFFD.
+- **U13:** `StreamableParser.process` rejects a value that is not a token id (a non-integer, a negative number, or 2^32 or more) with `HarmonyError` `INVALID_TOKEN` and changes nothing. This matches upstream, which rejects the same values; only the error type differs (upstream's Python binding raises `TypeError` or `OverflowError`). 2.0.0 accepted them silently.
 
 ### Upstream parity
 

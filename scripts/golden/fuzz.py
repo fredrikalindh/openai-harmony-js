@@ -10,9 +10,11 @@ Inputs avoid the differences this package records on purpose: recipient "all" (U
 floats (L01), integer-like property keys (L02), `role:name` headers (U02), and non-strict
 streams that hold more than one message or end inside a header (U05, U06). Streams where upstream
 reads a lone `<|constrain|>` header part as the recipient (U10) or meets an unknown id inside
-message content (U12) are left out after recording. Unknown header names
-stay in: upstream raises "Unknown role" on some, which this package fixes (U01); the replay
-checks those cases up to that step and that the package reads the header as a tool author.
+message content (U12) are left out after recording.
+
+Unknown header names stay in: upstream raises "Unknown role" on some, which this package fixes
+(U01); the replay checks those cases up to that step and that the package reads the header as a
+tool author.
 """
 
 from __future__ import annotations
@@ -250,7 +252,7 @@ def well_formed(r: random.Random) -> list[int]:
     return [*tokens, r.choice(STOPS)]
 
 
-def stream_cases(r: random.Random) -> list[dict[str, Any]]:
+def stream_cases(r: random.Random) -> tuple[dict[str, Any], dict[str, Any]] | None:
     """One token stream, recorded step by step through StreamableParser and as one parse call."""
     strict = r.random() < 0.75
     if strict:
@@ -301,8 +303,8 @@ def stream_cases(r: random.Random) -> list[dict[str, Any]]:
     }
     record(parse, lambda: ENC.parse_messages_from_completion_tokens(tokens, role, strict=strict))
     if reads_lone_constrain_as_recipient(steps) or meets_unknown_id_in_content(steps, role):
-        return []
-    return [stream, parse]
+        return None
+    return stream, parse
 
 
 # Checked after recording, so the random draws and every other case stay the same.
@@ -332,7 +334,7 @@ def build() -> str:
         cases.append({"id": f"fuzz::render::{i}", **render_case(r)})
     for i in range(STREAM_CASES):
         pair = stream_cases(r)
-        if pair:
+        if pair is not None:
             stream, parse = pair
             cases.append({"id": f"fuzz::stream::{i}", **stream})
             cases.append({"id": f"fuzz::parse::{i}", **parse})
