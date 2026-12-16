@@ -199,16 +199,25 @@ describe("HarmonyStreamParser edge cases", () => {
     expect(parser.addContent("al<|message|>x").lastChannelDetected).toBe("final");
   });
 
-  it("costs each chunk time in proportion to its own length", () => {
-    const words = Array.from({ length: 4000 }, (_, i) => ` word${i}`);
-    const parser = new HarmonyStreamParser();
-    const started = performance.now();
-    parser.addContent("<|channel|>analysis<|message|>");
-    let last = parser.addContent("");
-    for (const word of words) last = parser.addContent(word);
-    expect(performance.now() - started).toBeLessThan(3000);
-    expect(last.currentAnalysis).toBe(words.join(""));
-  });
+  it("costs each chunk time in proportion to its own length, not to the text read before it", () => {
+    const tail = Array.from({ length: 5000 }, (_, i) => " word a < b"[i % 11] ?? "").join("");
+    const streamTailAfter = (prefix: string) => {
+      const parser = new HarmonyStreamParser();
+      parser.addContent(`<|channel|>analysis<|message|>${prefix}`);
+      const started = performance.now();
+      let last = parser.addContent("");
+      for (const char of tail) last = parser.addContent(char);
+      const elapsed = performance.now() - started;
+      expect(last.currentAnalysis).toBe(prefix + tail);
+      return elapsed;
+    };
+    const fastest = (prefix: string) => Math.min(streamTailAfter(prefix), streamTailAfter(prefix));
+    streamTailAfter("");
+    const fresh = fastest("");
+    const afterLongText = fastest("lorem ipsum dolor sit amet ".repeat(20_000));
+    // Work that grows with the text read so far makes these chunks several times slower.
+    expect(afterLongText / fresh).toBeLessThan(2.5);
+  }, 30_000);
 });
 
 describe("parsing completion strings", () => {

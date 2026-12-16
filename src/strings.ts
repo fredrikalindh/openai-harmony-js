@@ -98,8 +98,13 @@ function endsTurn(token: number, finished: Message): boolean {
  * it reads. Reading stops at the first malformed token, keeping what was read before it.
  */
 class TextReader {
-  private text = "";
-  private fed = 0;
+  /**
+   * Text not fed yet: the held-back tail plus the latest chunk. Only this short string is
+   * inspected, because V8 copies the whole of a string built with `+=` when it is read.
+   */
+  private pending = "";
+  /** All text fed so far. Only appended to and returned, never read here. */
+  private fedText = "";
   private parser: StreamableParser | undefined;
   private failed = false;
   private complete = false;
@@ -112,15 +117,17 @@ class TextReader {
   constructor(private readonly streaming: boolean) {}
 
   feed(chunk: string): void {
-    this.text += chunk;
-    const safeEnd = this.text.length - heldBackLength(this.text, this.streaming);
-    if (this.failed || safeEnd <= this.fed) return;
-    const fresh = this.text.slice(this.fed, safeEnd);
+    if (this.failed) return;
+    const text = this.pending + chunk;
+    const safeEnd = text.length - heldBackLength(text, this.streaming);
+    this.pending = text.slice(safeEnd);
+    if (safeEnd === 0) return;
+    const fresh = text.slice(0, safeEnd);
     this.hasMarkers ||= FORMATTING.test(fresh);
-    const parser = (this.parser ??= new StreamableParser(enc, startingRole(this.text), {
+    const parser = (this.parser ??= new StreamableParser(enc, startingRole(text), {
       strict: false,
     }));
-    this.fed = safeEnd;
+    this.fedText += fresh;
     for (const token of tokenizeCompletionString(fresh)) {
       const before = this.finished.length;
       try {
@@ -150,11 +157,11 @@ class TextReader {
 
   /** All text fed so far, minus the held-back tail. */
   get safeText(): string {
-    return this.text.slice(0, this.fed);
+    return this.fedText;
   }
 
   get isComplete(): boolean {
-    return this.complete && this.fed === this.text.length;
+    return this.complete && this.pending === "";
   }
 
   get messages(): readonly Message[] {
