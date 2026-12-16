@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { thrown } from "./harmony-error";
 import { loadHarmonyEncoding } from "../src/index";
@@ -100,5 +100,23 @@ describe("o200k_harmony tokenizer", () => {
   it("reports upstream's stop tokens", () => {
     expect(enc.stopTokens()).toEqual([200002, 200007, 200012]);
     expect(enc.stopTokensForAssistantActions()).toEqual([200002, 200012]);
+  });
+
+  it("loads the vocabulary on first use, not when the package is imported", async () => {
+    vi.resetModules();
+    // Only loading the vocabulary decodes its base64 ranks.
+    const atob = vi.spyOn(globalThis, "atob");
+    try {
+      const fresh = await import("../src/index");
+      const encoding = fresh.loadHarmonyEncoding("HarmonyGptOss");
+      encoding.specialTokens();
+      encoding.stopTokens();
+      new fresh.HarmonyStreamParser();
+      expect(atob).not.toHaveBeenCalled();
+      encoding.encode("a");
+      expect(atob).toHaveBeenCalled();
+    } finally {
+      atob.mockRestore();
+    }
   });
 });

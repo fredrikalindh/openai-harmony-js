@@ -27,6 +27,15 @@ const FIRST_RESERVED = 200014;
 const LAST_SPECIAL = 201088;
 
 /**
+ * Special-token text to id. Must not need the vocabulary: `strings.ts` reads special and stop
+ * tokens at import, and the vocabulary loads only on first use.
+ */
+const SPECIAL_BY_TEXT = new Map<string, number>(NAMED_SPECIAL_TOKENS);
+for (let id = FIRST_RESERVED; id <= LAST_SPECIAL; id += 1) {
+  SPECIAL_BY_TEXT.set(`<|reserved_${id}|>`, id);
+}
+
+/**
  * Every special token has the form `<|name|>` with no `<` or `|` in the name, so special
  * tokens never overlap and one scan finds exactly what a regex over all of them would.
  */
@@ -55,7 +64,6 @@ type Vocabulary = {
   encoder: Map<string, number>;
   /** Id to bytes, for ordinary and special tokens alike. */
   decoder: Map<number, Uint8Array>;
-  specialByText: Map<string, number>;
 };
 
 const utf8 = new TextEncoder();
@@ -73,12 +81,8 @@ function loadVocabulary(): Vocabulary {
       Uint8Array.from(binary, (char) => char.charCodeAt(0)),
     );
   });
-  const specialByText = new Map<string, number>(NAMED_SPECIAL_TOKENS);
-  for (let id = FIRST_RESERVED; id <= LAST_SPECIAL; id += 1) {
-    specialByText.set(`<|reserved_${id}|>`, id);
-  }
-  for (const [text, id] of specialByText) decoder.set(id, utf8.encode(text));
-  vocabulary = { encoder, decoder, specialByText };
+  for (const [text, id] of SPECIAL_BY_TEXT) decoder.set(id, utf8.encode(text));
+  vocabulary = { encoder, decoder };
   return vocabulary;
 }
 
@@ -116,11 +120,10 @@ export function encode(
   isAllowed: (token: string) => boolean,
   onSpecial?: (token: string) => void,
 ): number[] {
-  const { specialByText } = loadVocabulary();
   const tokens: number[] = [];
   let start = 0;
   for (const match of text.matchAll(SPECIAL_TOKEN_SHAPE)) {
-    const id = specialByText.get(match[0]);
+    const id = SPECIAL_BY_TEXT.get(match[0]);
     if (id === undefined) continue;
     onSpecial?.(match[0]);
     if (!isAllowed(match[0])) continue;
@@ -134,7 +137,7 @@ export function encode(
 
 /** The id of a special token's text, or undefined when it is not a special token. */
 export function specialTokenId(text: string): number | undefined {
-  return loadVocabulary().specialByText.get(text);
+  return SPECIAL_BY_TEXT.get(text);
 }
 
 /** The raw bytes of a token sequence. Special tokens decode to their text. */
@@ -180,5 +183,5 @@ export function isSpecialToken(token: number): boolean {
 
 /** Every special token's text, including the reserved ones. */
 export function specialTokens(): string[] {
-  return [...loadVocabulary().specialByText.keys()];
+  return [...SPECIAL_BY_TEXT.keys()];
 }
