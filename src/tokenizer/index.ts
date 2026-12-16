@@ -26,7 +26,10 @@ const FIRST_SPECIAL = 199998;
 const FIRST_RESERVED = 200014;
 const LAST_SPECIAL = 201088;
 
-/** Special-token text to id. Built at import, unlike the vocabulary, because it is small. */
+/**
+ * Special-token text to id. Must not need the vocabulary: `strings.ts` reads special and stop
+ * tokens at import, and the vocabulary loads only on first use.
+ */
 const SPECIAL_BY_TEXT = new Map<string, number>(NAMED_SPECIAL_TOKENS);
 for (let id = FIRST_RESERVED; id <= LAST_SPECIAL; id += 1) {
   SPECIAL_BY_TEXT.set(`<|reserved_${id}|>`, id);

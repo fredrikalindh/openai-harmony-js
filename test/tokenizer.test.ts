@@ -113,6 +113,8 @@ describe("o200k_harmony tokenizer", () => {
       encoding.stopTokens();
       new fresh.HarmonyStreamParser();
       expect(atob).not.toHaveBeenCalled();
+      encoding.encode("a");
+      expect(atob).toHaveBeenCalled();
     } finally {
       atob.mockRestore();
     }

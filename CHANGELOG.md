@@ -4,7 +4,7 @@
 
 - Fixed: encoding a long run of one character, such as 50,000 spaces, took seconds because the byte-pair merge was quadratic in the run's length. The merge now uses a heap, as tiktoken does for long pieces (upstream PRs #148 and #160), and runs in O(n log n); the tokens are unchanged.
 - Fixed: `HarmonyStreamParser` took time that grew with everything streamed so far on each chunk, so a 100k-token reply streamed one character at a time took over a minute. It now inspects only the unread tail and keeps the latest text of each channel instead of searching earlier messages, and `encode` with `allowedSpecial: "all"` no longer rebuilds a set of every special token on each call. `bun run bench:stream` times that reply.
-- Changed: importing the package no longer loads the vocabulary, so it takes about 20 ms and 15 MB instead of about 360 ms and 110 MB. The vocabulary loads on the first call that encodes or decodes ordinary text; the special-token table it no longer needs is built at import. `bun run bench:import` measures this.
+- Changed: importing the package no longer loads the vocabulary, so it takes about 20 ms and adds about 15 MB to a bare Node process, instead of about 360 ms and 110 MB. The vocabulary loads on the first call that encodes or decodes; special and stop tokens work without it. `bun run bench:import` measures this.
 
 ## 2.0.0
 
