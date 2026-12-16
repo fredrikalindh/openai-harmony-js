@@ -1,0 +1,229 @@
+"""Scenarios recorded in addition to upstream's own test suite.
+
+These only exercise upstream; the recorder captures inputs and outputs, including
+upstream errors. Behaviors listed as divergences in parity/divergences.json are
+recorded as upstream does them, and the JS side marks those cases as divergent.
+"""
+
+from __future__ import annotations
+
+import pytest
+from openai_harmony import (
+    Author,
+    Conversation,
+    DeveloperContent,
+    HarmonyEncodingName,
+    Message,
+    ReasoningEffort,
+    RenderConversationConfig,
+    RenderOptions,
+    Role,
+    StreamableParser,
+    SystemContent,
+    ToolDescription,
+    ToolNamespaceConfig,
+    load_harmony_encoding,
+)
+
+ENC = load_harmony_encoding(HarmonyEncodingName.HARMONY_GPT_OSS)
+
+
+def try_call(fn, *args, **kwargs):
+    """Upstream errors are recorded by the plugin; the scenario carries on."""
+    try:
+        return fn(*args, **kwargs)
+    except Exception:
+        return None
+
+
+def stream(tokens, role=None, strict=True, eos=True):
+    parser = StreamableParser(ENC, role, strict=strict)
+    try:
+        for token in tokens:
+            parser.process(token)
+        if eos:
+            parser.process_eos()
+    except Exception:
+        pass
+    return parser
+
+
+def text_tokens(text):
+    return ENC.encode(text, allowed_special="all")
+
+
+def test_tool_result_message_round_trip():
+    msg = (
+        Message.from_author_and_content(
+            Author.new(Role.TOOL, "functions.get_weather"), '{"temperature": 20}'
+        )
+        .with_recipient("assistant")
+        .with_channel("commentary")
+    )
+    tokens = ENC.render(msg)
+    try_call(ENC.parse_messages_from_completion_tokens, tokens, None)
+
+
+def test_divergence_tool_message_without_recipient():  # U01
+    msg = Message.from_author_and_content(Author.new(Role.TOOL, "functions.x"), "result")
+    try_call(ENC.parse_messages_from_completion_tokens, ENC.render(msg), None)
+
+
+def test_divergence_named_user_author():  # U02
+    msg = Message.from_author_and_content(Author.new(Role.USER, "bob"), "hi")
+    try_call(ENC.parse_messages_from_completion_tokens, ENC.render(msg), None)
+
+
+def test_divergence_recipient_all():  # U03
+    ENC.render(Message.from_role_and_content(Role.ASSISTANT, "hello everyone").with_recipient("all"))
+
+
+def test_auto_drop_analysis_across_three_turns():  # U04, matched on purpose
+    m = Message.from_role_and_content
+    convo = Conversation.from_messages(
+        [
+            m(Role.USER, "q1"),
+            m(Role.ASSISTANT, "a1").with_channel("analysis"),
+            m(Role.ASSISTANT, "f1").with_channel("final"),
+            m(Role.USER, "q2"),
+            m(Role.ASSISTANT, "a2").with_channel("analysis"),
+            m(Role.ASSISTANT, "f2").with_channel("final"),
+            m(Role.USER, "q3"),
+            m(Role.ASSISTANT, "a3").with_channel("analysis"),
+            m(Role.ASSISTANT, "f3").with_channel("final"),
+        ]
+    )
+    ENC.render_conversation(convo)
+    ENC.render_conversation(convo, RenderConversationConfig(auto_drop_analysis=False))
+    ENC.render_conversation_for_completion(convo, Role.ASSISTANT)
+    ENC.render_conversation_for_training(convo)
+
+
+def test_divergence_missing_message_token_without_role():  # U05
+    tokens = text_tokens("<|start|>assistant<|channel|>final hello<|end|>")
+    stream(tokens, role=None, strict=False)
+
+
+def test_divergence_eos_inside_header():  # U06
+    tokens = text_tokens("<|start|>assistant<|channel|>final")
+    stream(tokens, role=None, strict=False)
+    stream(tokens, role=None, strict=True)
+
+
+def test_tool_schema_rendering_edge_cases():  # U07 and R09
+    tools = [
+        ToolDescription.new("no_params", "Takes nothing."),
+        ToolDescription.new(
+            "everything",
+            "Line one.\nLine two.",
+            {
+                "type": "object",
+                "description": "Top level object.",
+                "properties": {
+                    "mode": {"type": "string", "enum": ["fast", "slow"], "default": "fast"},
+                    "name": {"type": "string", "default": "x", "title": "Name", "examples": ["a", "b"]},
+                    "count": {"type": "integer", "default": 3, "description": "How many."},
+                    "ratio": {"type": "number", "nullable": True},
+                    "flags": {"type": "array", "items": {"type": "boolean"}},
+                    "anything": {"type": "array"},
+                    "id": {"type": ["number", "string"]},
+                    "choice": {
+                        "description": "Pick one.",
+                        "oneOf": [
+                            {"type": "string", "description": "Pick one.", "default": "s"},
+                            {"type": "number", "nullable": True, "description": "A number."},
+                            {"type": "object", "properties": {"x": {"type": "number"}}, "required": ["x"]},
+                        ],
+                    },
+                    "nested": {
+                        "type": "object",
+                        "properties": {"inner": {"type": "string", "description": "Inner."}},
+                        "required": ["inner"],
+                    },
+                    "unknown": {},
+                },
+                "required": ["mode", "nested"],
+            },
+        ),
+        ToolDescription.new("top_one_of", "Top-level oneOf.", {"oneOf": [{"type": "string"}, {"type": "number"}]}),
+    ]
+    dev = DeveloperContent.new().with_instructions("Be brief.").with_function_tools(tools)
+    sys = SystemContent.new().with_browser_tool().with_python_tool()
+    convo = Conversation.from_messages(
+        [
+            Message.from_role_and_content(Role.SYSTEM, sys),
+            Message.from_role_and_content(Role.DEVELOPER, dev),
+            Message.from_role_and_content(Role.USER, "hi"),
+        ]
+    )
+    ENC.render_conversation_for_completion(convo, Role.ASSISTANT)
+    custom = ToolNamespaceConfig(name="myns", description="My namespace.\nSecond line.", tools=tools[:1])
+    ENC.render(Message.from_role_and_content(Role.DEVELOPER, DeveloperContent.new().with_tools(custom)))
+
+
+def test_system_content_variants():
+    ENC.render(Message.from_role_and_content(Role.SYSTEM, SystemContent.new()))
+    bare = SystemContent(
+        model_identity=None, reasoning_effort=None, knowledge_cutoff=None, channel_config=None
+    )
+    ENC.render(Message.from_role_and_content(Role.SYSTEM, bare))
+    low = SystemContent.new().with_reasoning_effort(ReasoningEffort.LOW).with_required_channels([])
+    ENC.render(Message.from_role_and_content(Role.SYSTEM, low))
+    ENC.render(
+        Message.from_role_and_content(Role.SYSTEM, SystemContent.new()),
+        RenderOptions(conversation_has_function_tools=True),
+    )
+
+
+def test_render_validation_errors():
+    try_call(ENC.render, Message.from_role_and_content(Role.USER, SystemContent.new()))
+    try_call(ENC.render, Message.from_role_and_content(Role.SYSTEM, DeveloperContent.new()))
+    try_call(ENC.render, Message.from_role_and_content(Role.TOOL, "no name"))
+
+
+def test_message_header_variants():
+    m = Message.from_role_and_content
+    for msg in [
+        m(Role.ASSISTANT, "x").with_channel("commentary").with_recipient("functions.f").with_content_type("json"),
+        m(Role.ASSISTANT, "x").with_recipient("functions.f").with_content_type("<|constrain|>json"),
+        m(Role.ASSISTANT, "x").with_content_type("<|constrain|>"),
+        m(Role.ASSISTANT, "first").adding_content("second"),
+        m(Role.USER, "日本語 🎉 émoji\n\n  indented"),
+    ]:
+        tokens = ENC.render(msg)
+        try_call(ENC.parse_messages_from_completion_tokens, tokens, None)
+
+
+def test_tokenizer_edges():
+    for text in ["", " ", "\n\n\n", "hello world", "it's they'RE", "a  b\t\tc\r\nd", "12345678", "日本語のテキスト", "🎉🎉"]:
+        ENC.encode(text)
+    try_call(ENC.encode, "<|start|>user")
+    ENC.encode("<|start|>user", allowed_special={"<|start|>"})
+    ENC.encode("<|start|>user", disallowed_special=())
+    ENC.decode([200014, 201088, 199998])
+    ENC.decode(text_tokens("🎉")[:1])
+    try_call(ENC.decode_utf8, text_tokens("🎉")[:1])
+    for token in [0, 200002, 200006, 200014, 201088]:
+        ENC.is_special_token(token)
+    ENC.stop_tokens()
+    ENC.stop_tokens_for_assistant_actions()
+
+
+def test_streaming_edges():
+    convo = text_tokens(
+        "<|start|>assistant<|channel|>analysis<|message|>think 🎉<|end|>"
+        "<|start|>assistant<|channel|>commentary to=functions.f <|constrain|>json<|message|>{}<|call|>"
+    )
+    stream(convo, role=None)
+    stream(text_tokens("<|channel|>final<|message|>2 + 2 = 4.<|return|>"), role=Role.ASSISTANT)
+    stream(text_tokens("hello<|start|>"), role=None)
+    stream(text_tokens("<|start|>assistant<|message|>partial"), role=None, eos=False)
+    emoji = text_tokens("<|start|>user<|message|>")
+    emoji += ENC.encode("🎉 ok") + text_tokens("<|end|>")
+    stream(emoji, role=None)
+
+
+@pytest.mark.parametrize("strict", [True, False])
+def test_parse_strictness(strict):
+    tokens = text_tokens("<|start|>assistant<|channel|>final extra words<|end|>")
+    try_call(ENC.parse_messages_from_completion_tokens, tokens, Role.ASSISTANT, strict=strict)

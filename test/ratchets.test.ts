@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vitest";
 
-import { PROOF_REF, divergence, gap, ledgerFiles, overriding } from "./fixtures/ledger";
+import {
+  ENCODE_1,
+  ENCODE_2,
+  PROOF_REF,
+  STREAM_1,
+  divergence,
+  gap,
+  goldenCases,
+  ledgerFiles,
+  overriding,
+} from "./fixtures/ledger";
 import type { FileReader } from "../scripts/lib/files";
 import { workingTreeReader } from "../scripts/lib/files";
 import { checkRatchets } from "../scripts/lib/ratchets";
 
 const missingLedger: FileReader = (path) =>
-  path.startsWith("parity/") ? undefined : ledgerFiles()(path);
+  path.startsWith("parity/") || path.startsWith("test/golden/") ? undefined : ledgerFiles()(path);
 
 describe("ratchets", () => {
   it("pass for this repository against itself", () => {
@@ -51,6 +61,39 @@ describe("ratchets", () => {
       "divergence U01 was implemented on the base and is planned again",
       "divergence U02 was removed; keep it and mark it implemented instead",
     ]);
+  });
+
+  it("allow fixing golden cases, and new expected failures only for new or newly run cases", () => {
+    const current = overriding(ledgerFiles(), {
+      "test/golden/cases.jsonl": goldenCases([ENCODE_1, ENCODE_2, STREAM_1, "t::encode@3"]),
+      "test/golden/expected-failures.json": JSON.stringify({
+        "t::encode@3": ["A01"],
+        [STREAM_1]: ["S01"],
+      }),
+      "test/golden/implemented-methods.json": JSON.stringify(["encode", "stream"]),
+    });
+    expect(checkRatchets(ledgerFiles(), current)).toEqual([]);
+  });
+
+  it("reject deleted golden cases, dropped methods and passing cases that became expected failures", () => {
+    const current = overriding(ledgerFiles(), {
+      "test/golden/cases.jsonl": goldenCases([ENCODE_2, STREAM_1]),
+      "test/golden/expected-failures.json": JSON.stringify({ [ENCODE_2]: ["A01"] }),
+      "test/golden/implemented-methods.json": JSON.stringify([]),
+    });
+    expect(checkRatchets(ledgerFiles(), current)).toEqual([
+      `golden case ${ENCODE_1} was removed`,
+      "golden method encode was implemented on the base and is not any more",
+      `golden case ${ENCODE_2} passed on the base and is now an expected failure`,
+    ]);
+  });
+
+  it("allow golden cases to change when the pinned upstream tests change", () => {
+    const current = overriding(ledgerFiles(), {
+      "test/golden/cases.jsonl": goldenCases(["t::encode@9"], "v0.0.9"),
+      "test/golden/expected-failures.json": "{}",
+    });
+    expect(checkRatchets(ledgerFiles(), current)).toEqual([]);
   });
 
   it("report an invalid current ledger instead of comparing it", () => {

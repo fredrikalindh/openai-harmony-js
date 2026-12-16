@@ -59,7 +59,71 @@ export function compareParity(baseRead: FileReader, currentRead: FileReader): st
   return problems;
 }
 
+export const GOLDEN_CASES_FILE = "test/golden/cases.jsonl";
+export const GOLDEN_EXPECTED_FAILURES_FILE = "test/golden/expected-failures.json";
+export const GOLDEN_IMPLEMENTED_FILE = "test/golden/implemented-methods.json";
+
+type GoldenSnapshot = {
+  tests: unknown;
+  caseIds: Set<string>;
+  expectedFailures: Set<string>;
+  implemented: Set<string>;
+};
+
+function goldenSnapshot(read: FileReader): GoldenSnapshot | undefined {
+  const cases = read(GOLDEN_CASES_FILE);
+  const expected = read(GOLDEN_EXPECTED_FAILURES_FILE);
+  const implemented = read(GOLDEN_IMPLEMENTED_FILE);
+  if (cases === undefined || expected === undefined || implemented === undefined) return undefined;
+  const [header, ...lines] = cases.trimEnd().split("\n");
+  return {
+    tests: (JSON.parse(header ?? "{}") as { upstream?: { tests?: unknown } }).upstream?.tests,
+    caseIds: new Set(lines.map((line) => (JSON.parse(line) as { id: string }).id)),
+    expectedFailures: new Set(Object.keys(JSON.parse(expected) as Record<string, unknown>)),
+    implemented: new Set(JSON.parse(implemented) as string[]),
+  };
+}
+
+/**
+ * Golden cases are never deleted (unless the pinned upstream tests change), implemented
+ * methods are never un-implemented, and the expected-failures list only shrinks, except for
+ * cases that are new or whose method is newly implemented in this change.
+ */
+export function compareGolden(baseRead: FileReader, currentRead: FileReader): string[] {
+  const current = goldenSnapshot(currentRead);
+  if (current === undefined) {
+    return [
+      `a golden file is missing: ${GOLDEN_CASES_FILE}, ${GOLDEN_EXPECTED_FAILURES_FILE} or ${GOLDEN_IMPLEMENTED_FILE}`,
+    ];
+  }
+  const base = goldenSnapshot(baseRead);
+  if (base === undefined) return [];
+  const problems: string[] = [];
+  if (base.tests === current.tests) {
+    for (const id of base.caseIds) {
+      if (!current.caseIds.has(id)) problems.push(`golden case ${id} was removed`);
+    }
+  }
+  for (const method of base.implemented) {
+    if (!current.implemented.has(method)) {
+      problems.push(`golden method ${method} was implemented on the base and is not any more`);
+    }
+  }
+  for (const id of current.expectedFailures) {
+    const method = id.slice(id.lastIndexOf("::") + 2, id.lastIndexOf("@"));
+    const ranOnBase = base.caseIds.has(id) && base.implemented.has(method);
+    if (ranOnBase && !base.expectedFailures.has(id)) {
+      problems.push(`golden case ${id} passed on the base and is now an expected failure`);
+    }
+  }
+  return problems;
+}
+
 /** All ratchets of this repository, comparing the working tree with a base revision. */
 export function checkRatchets(baseRead: FileReader, currentRead: FileReader): string[] {
-  return [...compareCoverage(baseRead, currentRead), ...compareParity(baseRead, currentRead)];
+  return [
+    ...compareCoverage(baseRead, currentRead),
+    ...compareParity(baseRead, currentRead),
+    ...compareGolden(baseRead, currentRead),
+  ];
 }

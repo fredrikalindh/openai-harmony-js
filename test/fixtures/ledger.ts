@@ -60,6 +60,9 @@ export function ledgerFiles({
     "parity/gaps.json": JSON.stringify({ upstream, gaps }),
     "parity/divergences.json": JSON.stringify({ divergences }),
     [PROOF_FILE]: PROOF_SOURCE,
+    "test/golden/cases.jsonl": goldenCases([ENCODE_1, ENCODE_2, STREAM_1]),
+    "test/golden/expected-failures.json": JSON.stringify({ [ENCODE_1]: ["A01"] }),
+    "test/golden/implemented-methods.json": JSON.stringify(["encode"]),
     "coverage-thresholds.json": JSON.stringify({
       statements: 95,
       branches: 90,
@@ -68,6 +71,16 @@ export function ledgerFiles({
     }),
   };
   return (path) => files[path];
+}
+
+export const ENCODE_1 = "t::encode@1";
+export const ENCODE_2 = "t::encode@2";
+export const STREAM_1 = "t::stream@1";
+
+export function goldenCases(ids: string[], tests = "v0.0.8"): string {
+  return [{ upstream: { tests } }, ...ids.map((id) => ({ id }))]
+    .map((line) => JSON.stringify(line))
+    .join("\n");
 }
 
 /** A reader that serves `base` with some files replaced. */
