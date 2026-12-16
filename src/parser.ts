@@ -1,7 +1,8 @@
 import { Author, Message, Role, TextContent, isRole, type MessageFields } from "./chat.js";
 import { HarmonyError } from "./errors.js";
 import type { HarmonyEncoding } from "./harmony-encoding.js";
-import { checkUtf8, decodeLossy } from "./utf8.js";
+import { isTokenId } from "./tokenizer/index.js";
+import { decodeLossy, decodeWholeCharacters } from "./utf8.js";
 
 /**
  * Token-level Harmony parser, ported from upstream's `StreamableParser` in `src/encoding.rs`.
@@ -54,9 +55,7 @@ type Event =
   | { kind: "eos" }
   | { kind: "other"; token: number };
 
-const REPLACEMENT = "\ufffd";
-const REPLACEMENT_BYTES = new TextEncoder().encode(REPLACEMENT);
-const MAX_TOKEN_ID = 0xffff_ffff;
+const REPLACEMENT_BYTES = new TextEncoder().encode("\ufffd");
 const CHANNEL_MARKER = "<|channel|>";
 const CONSTRAIN_MARKER = "<|constrain|>";
 
@@ -160,12 +159,13 @@ function takeRecipientAndType(parts: string[]): {
   recipient: string | undefined;
   contentType: string | undefined;
 } {
-  const count = parts.length;
   const last = parts.pop();
   if (last === undefined) return { recipient: undefined, contentType: undefined };
   if (last.startsWith("to=")) return { recipient: last.slice(3), contentType: undefined };
-  const lastIsConstrainedType = last.startsWith(CONSTRAIN_MARKER);
-  if (count === 1 && !lastIsConstrainedType) return { recipient: last, contentType: undefined };
+  const lastWasAlone = parts.length === 0;
+  if (lastWasAlone && !last.startsWith(CONSTRAIN_MARKER)) {
+    return { recipient: last, contentType: undefined };
+  }
   const raw = parts.pop();
   const recipient = raw?.startsWith("to=") === true ? raw.slice(3) : raw;
   return { recipient, contentType: last };
@@ -219,12 +219,8 @@ export class StreamableParser {
    */
   process(token: number): this {
     // Untyped JavaScript callers can pass any value.
-    const value: unknown = token;
-    const isTokenId = Number.isInteger(value) && token >= 0 && token <= MAX_TOKEN_ID;
-    if (!isTokenId) {
-      throw new HarmonyError("INVALID_TOKEN", `Invalid token id: ${String(value)}`, {
-        token: value,
-      });
+    if (!isTokenId(token)) {
+      throw new HarmonyError("INVALID_TOKEN", `Invalid token id: ${String(token)}`, { token });
     }
     this.allTokens.push(token);
     this.handle(this.classify(token));
@@ -389,29 +385,15 @@ export class StreamableParser {
     try {
       tokenBytes = this.encoding.decodeBytes([token]);
     } catch {
+      // U+FFFD's first byte (0xEF) never continues a character, so bytes still waiting for one
+      // become their own U+FFFD before it.
       tokenBytes = REPLACEMENT_BYTES;
     }
-    let rest = [...this.undecodedBytes, ...tokenBytes];
-    let delta = "";
-    const append = (text: string) => {
-      for (const id of this.encoding.encodeOrdinary(text)) contentTokens.push(id);
-      delta += text;
-    };
-    for (;;) {
-      const check = checkUtf8(rest);
-      if (check.kind === "valid") {
-        if (rest.length > 0) append(decodeLossy(rest));
-        rest = [];
-        break;
-      }
-      if (check.validUpTo > 0) append(decodeLossy(rest.slice(0, check.validUpTo)));
-      if (check.kind === "incomplete") {
-        rest = rest.slice(check.validUpTo);
-        break;
-      }
-      append(REPLACEMENT);
-      rest = rest.slice(check.validUpTo + check.errorLen);
+    const { pieces, rest } = decodeWholeCharacters([...this.undecodedBytes, ...tokenBytes]);
+    for (const piece of pieces) {
+      for (const id of this.encoding.encodeOrdinary(piece)) contentTokens.push(id);
     }
+    const delta = pieces.join("");
     this.undecodedBytes = rest;
     this.delta = delta === "" ? undefined : delta;
   }

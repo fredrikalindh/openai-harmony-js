@@ -177,6 +177,11 @@ export function decodeUtf8(tokens: readonly number[]): string {
   }
 }
 
+/** Whether a value can be a token id: a whole number that fits upstream's `u32` ids. */
+export function isTokenId(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 0xffff_ffff;
+}
+
 export function isSpecialToken(token: number): boolean {
   return Number.isInteger(token) && token >= FIRST_SPECIAL && token <= LAST_SPECIAL;
 }

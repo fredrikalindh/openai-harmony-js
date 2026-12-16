@@ -300,24 +300,28 @@ def stream_cases(r: random.Random) -> list[dict[str, Any]]:
         "args": {"tokens": tokens, "role": role_json, "strict": strict},
     }
     record(parse, lambda: ENC.parse_messages_from_completion_tokens(tokens, role, strict=strict))
-    if hits_fixed_parse(steps, role):
+    if reads_lone_constrain_as_recipient(steps) or meets_unknown_id_in_content(steps, role):
         return []
     return [stream, parse]
 
 
-def hits_fixed_parse(steps: list[dict[str, Any]], role: h.Role | None) -> bool:
-    """Whether upstream read a lone `<|constrain|>` header part as the recipient (U10) or met an
-    unknown id inside message content (U12). Checked after recording, so the random draws and
-    every other case stay the same."""
+# Checked after recording, so the random draws and every other case stay the same.
+def reads_lone_constrain_as_recipient(steps: list[dict[str, Any]]) -> bool:
+    """Upstream read a lone `<|constrain|>` header part as the recipient (fixed here as U10)."""
+    return any(
+        (step["snapshot"]["current_recipient"] or "").startswith("<|constrain|>")
+        and step["snapshot"]["current_content_type"] is None
+        for step in steps
+    )
+
+
+def meets_unknown_id_in_content(steps: list[dict[str, Any]], role: h.Role | None) -> bool:
+    """An unknown id arrived inside message content (fixed here as U12)."""
     state = "ExpectStart" if role is None else "Header"
     for step in steps:
-        shot = step["snapshot"]
         if step["token"] == UNKNOWN_TOKEN and state == "Content":
             return True
-        recipient = shot["current_recipient"] or ""
-        if recipient.startswith("<|constrain|>") and shot["current_content_type"] is None:
-            return True
-        state = shot["state"]
+        state = step["snapshot"]["state"]
     return False
 
 

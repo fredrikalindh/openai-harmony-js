@@ -48,6 +48,39 @@ export function checkUtf8(bytes: readonly number[]): Utf8Check {
   return { kind: "valid" };
 }
 
+/**
+ * Decodes as many bytes as possible: each valid run and each invalid sequence's U+FFFD is its
+ * own piece, and only an incomplete character at the end is left over in `rest`.
+ */
+export function decodeWholeCharacters(bytes: readonly number[]): {
+  pieces: string[];
+  rest: number[];
+} {
+  const pieces: string[] = [];
+  let rest = bytes;
+  for (;;) {
+    const check = checkUtf8(rest);
+    switch (check.kind) {
+      case "valid":
+        if (rest.length > 0) pieces.push(decodeLossy(rest));
+        return { pieces, rest: [] };
+      case "incomplete":
+        if (check.validUpTo > 0) pieces.push(decodeLossy(rest.slice(0, check.validUpTo)));
+        return { pieces, rest: rest.slice(check.validUpTo) };
+      case "invalid":
+        if (check.validUpTo > 0) pieces.push(decodeLossy(rest.slice(0, check.validUpTo)));
+        pieces.push("\ufffd");
+        rest = rest.slice(check.validUpTo + check.errorLen);
+        break;
+      /* v8 ignore next 4 -- @preserve: the exhaustive switch makes this unreachable */
+      default: {
+        const unknown: never = check;
+        throw new Error(`Unknown UTF-8 check: ${JSON.stringify(unknown)}`);
+      }
+    }
+  }
+}
+
 const lossy = new TextDecoder("utf-8", { ignoreBOM: true });
 const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 

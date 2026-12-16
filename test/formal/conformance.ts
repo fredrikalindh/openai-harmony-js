@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { HarmonyEncodingName, Role, StreamableParser, loadHarmonyEncoding } from "../../src/index";
+import { isTokenId } from "../../src/tokenizer/index";
 import { loadGolden, type GoldenCase } from "../golden/run";
 
 /**
@@ -96,19 +97,21 @@ export function edgeOf(stream: Stream, step: TraceStep): string {
 }
 
 const lossy = new TextDecoder("utf-8", { ignoreBOM: true });
-const REPLACEMENT_BYTES = [0xef, 0xbf, 0xbd];
 
-/** A body's bytes, with an id that has no bytes read as U+FFFD (divergence U12). */
-function bodyBytes(tokens: number[]): Uint8Array {
-  return Uint8Array.from(
-    tokens.flatMap((token) => {
-      try {
-        return [...enc.decodeBytes([token])];
-      } catch {
-        return REPLACEMENT_BYTES;
-      }
-    }),
-  );
+/** A body's text, with each id that has no bytes read as one U+FFFD (divergence U12). */
+function bodyText(tokens: number[]): string {
+  const runs: Uint8Array[][] = [[]];
+  for (const token of tokens) {
+    let bytes: Uint8Array | undefined;
+    try {
+      bytes = enc.decodeBytes([token]);
+    } catch {
+      bytes = undefined;
+    }
+    if (bytes === undefined) runs.push([]);
+    else runs.at(-1)?.push(bytes);
+  }
+  return runs.map((run) => lossy.decode(Buffer.concat(run))).join("\ufffd");
 }
 
 /**
@@ -128,7 +131,7 @@ export function bodyProblems(
     if (step.from.startsWith("Header") && step.to.startsWith("Content")) bodyStart = step.index + 1;
     if (step.from.startsWith("Content") && step.emitted === 1) {
       const content = messages[emittedSoFar]?.content[0];
-      const expected = lossy.decode(bodyBytes(stream.tokens.slice(bodyStart, step.index)));
+      const expected = bodyText(stream.tokens.slice(bodyStart, step.index));
       if (content?.type !== "text" || content.text !== expected) {
         problems.push(
           `${stream.source}: the message ended at token ${step.index} is not its body's text`,
@@ -145,7 +148,7 @@ export function bodyProblems(
  * before taking any step (divergence U13), and the model reads only token ids.
  */
 function tokenIdsOnly(values: number[]): number[] {
-  const firstBad = values.findIndex((v) => !Number.isInteger(v) || v < 0 || v > 0xffff_ffff);
+  const firstBad = values.findIndex((value) => !isTokenId(value));
   return firstBad === -1 ? values : values.slice(0, firstBad);
 }
 
