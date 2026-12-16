@@ -29,6 +29,7 @@
     "check:ratchets": "bun scripts/check-ratchets.ts",
     "parity:render": "bun scripts/render-parity.ts",
     "golden:record": "python3 scripts/golden/generate.py",
+    "vocab:build": "bun scripts/vocab/build.ts",
     "golden:check": "python3 scripts/golden/generate.py --check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

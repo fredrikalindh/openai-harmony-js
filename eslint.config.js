@@ -7,7 +7,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist/**", "coverage/**", "node_modules/**"] },
+  { ignores: ["dist/**", "coverage/**", "node_modules/**", "src/tokenizer/o200k-base-ranks.ts"] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
@@ -52,6 +52,11 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    // Node's ESM loader needs the extension; the build (NodeNext) and this rule both check it.
+    files: ["src/**/*.ts"],
+    rules: { "import/extensions": ["error", "always", { ignorePackages: true }] },
   },
   {
     files: ["**/*.js", "**/*.mjs"],

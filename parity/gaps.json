@@ -17,15 +17,18 @@
       "id": "A02",
       "sentence": "Upstream exposes `encode` (with `allowed_special` / `disallowed_special`), `decode`, `decode_utf8`, `decode_bytes`, `is_special_token` and `special_tokens_set`; this package has none of them.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/tokenizer.test.ts > encodes and decodes text to the same ids as upstream",
+        "test/tokenizer.test.ts > rejects invalid UTF-8 in decodeUtf8 but replaces it in decode"
+      ]
     },
     {
       "id": "A03",
       "sentence": "Upstream exposes `stop_tokens()` (`<|return|>`, `<|call|>`, `<|end|>`) and `stop_tokens_for_assistant_actions()` (`<|return|>`, `<|call|>`); this package has neither.",
       "evidence": "seen",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": ["test/tokenizer.test.ts > reports upstream's stop tokens"]
     },
     {
       "id": "A04",
@@ -262,22 +265,22 @@
       "id": "T01",
       "sentence": "Upstream defines the `o200k_harmony` special tokens: `<|startoftext|>` 199998, `<|endoftext|>` 199999, `<|return|>` 200002, `<|constrain|>` 200003, `<|channel|>` 200005, `<|start|>` 200006, `<|end|>` 200007, `<|message|>` 200008, `<|call|>` 200012, and `<|reserved_N|>` for the remaining ids up to 201088; this package has no token table.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": ["test/tokenizer.test.ts > maps every special token to its upstream id"]
     },
     {
       "id": "T02",
       "sentence": "Upstream's `encode` raises when text contains a special token that is not explicitly allowed (prompt-injection guard); this package has no such guard.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": ["test/tokenizer.test.ts > rejects special-token text unless it is allowed"]
     },
     {
       "id": "T03",
       "sentence": "Upstream decodes reserved token ids to their `<|reserved_N|>` names; this package has no decoder.",
       "evidence": "code",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": ["test/tokenizer.test.ts > decodes reserved token ids to their names"]
     },
     {
       "id": "C01",

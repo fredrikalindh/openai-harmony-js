@@ -1,0 +1,3 @@
+src/tokenizer/o200k-base-ranks.ts linguist-generated=true
+test/golden/cases.jsonl linguist-generated=true
+parity/README.md linguist-generated=true

@@ -4,15 +4,15 @@
 
 Upstream reference: [openai/harmony](https://github.com/openai/harmony) release `v0.0.8` (commit `abd677f`, Python `openai-harmony==0.0.8`).
 
-Open gaps: **44** of 44. Evidence `seen` means observed by running code; `code` means found by reading code only.
+Open gaps: **39** of 44. Evidence `seen` means observed by running code; `code` means found by reading code only.
 
 ## API surface
 
 | ID | Gap | Evidence | Status | Tests |
 |---|---|---|---|---|
 | A01 | Upstream works on integer token ids from the `o200k_harmony` vocabulary; this package works on an array of strings and has no notion of token ids. | seen | open | none |
-| A02 | Upstream exposes `encode` (with `allowed_special` / `disallowed_special`), `decode`, `decode_utf8`, `decode_bytes`, `is_special_token` and `special_tokens_set`; this package has none of them. | code | open | none |
-| A03 | Upstream exposes `stop_tokens()` (`<\|return\|>`, `<\|call\|>`, `<\|end\|>`) and `stop_tokens_for_assistant_actions()` (`<\|return\|>`, `<\|call\|>`); this package has neither. | seen | open | none |
+| A02 | Upstream exposes `encode` (with `allowed_special` / `disallowed_special`), `decode`, `decode_utf8`, `decode_bytes`, `is_special_token` and `special_tokens_set`; this package has none of them. | code | closed | `test/tokenizer.test.ts > encodes and decodes text to the same ids as upstream`<br>`test/tokenizer.test.ts > rejects invalid UTF-8 in decodeUtf8 but replaces it in decode` |
+| A03 | Upstream exposes `stop_tokens()` (`<\|return\|>`, `<\|call\|>`, `<\|end\|>`) and `stop_tokens_for_assistant_actions()` (`<\|return\|>`, `<\|call\|>`); this package has neither. | seen | closed | `test/tokenizer.test.ts > reports upstream's stop tokens` |
 | A04 | Upstream messages have an author (role plus optional name), a recipient, one channel per message and a content type; this package's messages have only a role and per-chunk channels. | code | open | none |
 | A05 | Upstream has `SystemContent`, `DeveloperContent`, `ToolDescription`, `ToolNamespaceConfig` (with built-in `browser` and `python`), `ChannelConfig` and `ReasoningEffort`; this package has none of them. | code | open | none |
 | A06 | Upstream has builders `from_author_and_content`, `from_role_and_contents`, `adding_content`, `with_channel`, `with_recipient`, `with_content_type`, `Author.new` and the `SystemContent`/`DeveloperContent` fluent setters; this package has only `Message.fromRoleAndContent` and `Conversation.fromMessages`. | code | open | none |
@@ -66,9 +66,9 @@ Open gaps: **44** of 44. Evidence `seen` means observed by running code; `code` 
 
 | ID | Gap | Evidence | Status | Tests |
 |---|---|---|---|---|
-| T01 | Upstream defines the `o200k_harmony` special tokens: `<\|startoftext\|>` 199998, `<\|endoftext\|>` 199999, `<\|return\|>` 200002, `<\|constrain\|>` 200003, `<\|channel\|>` 200005, `<\|start\|>` 200006, `<\|end\|>` 200007, `<\|message\|>` 200008, `<\|call\|>` 200012, and `<\|reserved_N\|>` for the remaining ids up to 201088; this package has no token table. | code | open | none |
-| T02 | Upstream's `encode` raises when text contains a special token that is not explicitly allowed (prompt-injection guard); this package has no such guard. | code | open | none |
-| T03 | Upstream decodes reserved token ids to their `<\|reserved_N\|>` names; this package has no decoder. | code | open | none |
+| T01 | Upstream defines the `o200k_harmony` special tokens: `<\|startoftext\|>` 199998, `<\|endoftext\|>` 199999, `<\|return\|>` 200002, `<\|constrain\|>` 200003, `<\|channel\|>` 200005, `<\|start\|>` 200006, `<\|end\|>` 200007, `<\|message\|>` 200008, `<\|call\|>` 200012, and `<\|reserved_N\|>` for the remaining ids up to 201088; this package has no token table. | code | closed | `test/tokenizer.test.ts > maps every special token to its upstream id` |
+| T02 | Upstream's `encode` raises when text contains a special token that is not explicitly allowed (prompt-injection guard); this package has no such guard. | code | closed | `test/tokenizer.test.ts > rejects special-token text unless it is allowed` |
+| T03 | Upstream decodes reserved token ids to their `<\|reserved_N\|>` names; this package has no decoder. | code | closed | `test/tokenizer.test.ts > decodes reserved token ids to their names` |
 
 ## Roles and channels
 

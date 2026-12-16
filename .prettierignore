@@ -1,3 +1,4 @@
 parity/README.md
 test/golden/cases.jsonl
 test/golden/expected-failures.json
+src/tokenizer/o200k-base-ranks.ts

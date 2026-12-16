@@ -1,1 +1,8 @@
-[]
+[
+  "decode",
+  "decode_utf8",
+  "encode",
+  "is_special_token",
+  "stop_tokens",
+  "stop_tokens_for_assistant_actions"
+]

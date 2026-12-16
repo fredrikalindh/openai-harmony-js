@@ -227,3 +227,28 @@ def test_streaming_edges():
 def test_parse_strictness(strict):
     tokens = text_tokens("<|start|>assistant<|channel|>final extra words<|end|>")
     try_call(ENC.parse_messages_from_completion_tokens, tokens, Role.ASSISTANT, strict=strict)
+
+
+def test_tokenizer_unicode_edges():
+    samples = [
+        "a\u0085b",
+        "\ufeffhello",
+        "x \u0085\n y",
+        "it'ſ IT'S we'RE they'Ve I'M you'LL he'D",
+        "tab\tand\u3000ideographic\u2028line\u2029para\u00a0nbsp",
+        " \n \n",
+        "foo   \n\nbar  ",
+        "e\u0301 cafe\u0301 \u05e9\u05dc\u05d5\u05dd \u0645\u0631\u062d\u0628\u0627 \u0928\u092e\u0938\u094d\u0924\u0947",
+        "1234567 12,345.67 3.14159e-10 0x1F",
+        "def f(x):\n    return x ** 2  # comment\n\n\tprint(f'{x!r}')\r\n",
+        "😀😃 👩‍👩‍👧 🇸🇪 ⌘K",
+        "A" * 300 + " " + "ab" * 200,
+        "  leading and trailing  ",
+        "MixedCASEWords andCamelCase SHOUTING",
+    ]
+    for text in samples:
+        tokens = ENC.encode(text)
+        ENC.decode_utf8(tokens)
+    corpus = " ".join(samples)
+    tokens = ENC.encode("<|start|>user<|message|>" + corpus + "<|end|>", allowed_special="all")
+    ENC.decode_utf8(tokens)

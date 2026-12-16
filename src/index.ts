@@ -1,3 +1,22 @@
+import {
+  encodeText,
+  stopTokens,
+  stopTokensForAssistantActions,
+  type EncodeOptions,
+} from "./encoding.js";
+import { HarmonyError } from "./errors.js";
+import {
+  decode,
+  decodeBytes,
+  decodeUtf8,
+  encodeOrdinary,
+  isSpecialToken,
+  specialTokens,
+} from "./tokenizer/index.js";
+
+export { HarmonyError } from "./errors.js";
+export type { EncodeOptions } from "./encoding.js";
+
 /**
  * Marker strings used to delimit roles and message payloads in a Harmony-encoded stream.
  * - start: marks the beginning of a message and is immediately followed by the role name
@@ -66,17 +85,6 @@ const DEFAULT_DELIMS: HarmonyDelimiters = {
   message: "<|message|>",
   end: "<|end|>",
 };
-
-export class HarmonyError extends Error {
-  code: string;
-  details: Record<string, unknown> | undefined;
-  constructor(code: string, message: string, details?: Record<string, unknown>) {
-    super(message);
-    this.code = code;
-    this.details = details;
-    this.name = "HarmonyError";
-  }
-}
 
 function isHarmonyRole(value: string): value is HarmonyRole {
   return (
@@ -522,6 +530,19 @@ export type HarmonyEncoding = {
     role: HarmonyRole,
   ) => string[];
   parseMessagesFromCompletionTokens: (tokens: string[], role: HarmonyRole) => HarmonyConversation;
+  /** Encodes text to `o200k_harmony` token ids; special-token text raises unless allowed. */
+  encode: (text: string, options?: EncodeOptions) => number[];
+  /** Encodes text treating special-token text as ordinary text. */
+  encodeOrdinary: (text: string) => number[];
+  /** Decodes token ids, replacing invalid UTF-8 with U+FFFD. */
+  decode: (tokens: readonly number[]) => string;
+  /** Decodes token ids, throwing a HarmonyError (INVALID_UTF8) on invalid UTF-8. */
+  decodeUtf8: (tokens: readonly number[]) => string;
+  decodeBytes: (tokens: readonly number[]) => Uint8Array;
+  isSpecialToken: (token: number) => boolean;
+  specialTokens: () => string[];
+  stopTokens: () => number[];
+  stopTokensForAssistantActions: () => number[];
 };
 
 /**
@@ -542,6 +563,15 @@ export function loadHarmonyEncoding(name: HarmonyEncodingName): HarmonyEncoding 
     parseMessagesFromCompletionTokens(tokens: string[]): HarmonyConversation {
       return parseTokens(tokens);
     },
+    encode: encodeText,
+    encodeOrdinary,
+    decode,
+    decodeUtf8,
+    decodeBytes,
+    isSpecialToken,
+    specialTokens,
+    stopTokens,
+    stopTokensForAssistantActions,
   };
 }
 
