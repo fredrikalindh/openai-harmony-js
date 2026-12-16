@@ -98,12 +98,20 @@ function endsTurn(token: number, finished: Message): boolean {
  * it reads. Reading stops at the first malformed token, keeping what was read before it.
  */
 class TextReader {
-  private text = "";
-  private fed = 0;
+  /**
+   * The held-back tail, not fed yet. Only this short string is inspected, because V8 copies the
+   * whole of a string built with `+=` when it is read.
+   */
+  private pending = "";
+  /** All text fed so far. Only appended to and returned, never read here. */
+  private fedText = "";
   private parser: StreamableParser | undefined;
   private failed = false;
   private complete = false;
-  private finished: Message[] = [];
+  private finishedCount = 0;
+  private lastFinishedChannel: string | undefined;
+  /** The text of the latest finished message on each channel. */
+  private finishedText = new Map<string, string>();
   /** The arriving message's text, built from the parser's deltas so a chunk costs its own size. */
   private arriving = "";
   /** Some text fed so far holds a Harmony formatting token. */
@@ -112,17 +120,18 @@ class TextReader {
   constructor(private readonly streaming: boolean) {}
 
   feed(chunk: string): void {
-    this.text += chunk;
-    const safeEnd = this.text.length - heldBackLength(this.text, this.streaming);
-    if (this.failed || safeEnd <= this.fed) return;
-    const fresh = this.text.slice(this.fed, safeEnd);
+    if (this.failed) return;
+    const text = this.pending + chunk;
+    const safeEnd = text.length - heldBackLength(text, this.streaming);
+    this.pending = text.slice(safeEnd);
+    if (safeEnd === 0) return;
+    const fresh = text.slice(0, safeEnd);
     this.hasMarkers ||= FORMATTING.test(fresh);
-    const parser = (this.parser ??= new StreamableParser(enc, startingRole(this.text), {
+    const parser = (this.parser ??= new StreamableParser(enc, startingRole(text), {
       strict: false,
     }));
-    this.fed = safeEnd;
+    this.fedText += fresh;
     for (const token of tokenizeCompletionString(fresh)) {
-      const before = this.finished.length;
       try {
         parser.process(token);
       } catch (error) {
@@ -134,31 +143,29 @@ class TextReader {
       const message = parser.state === "Content" ? undefined : this.takeFinished(parser);
       if (parser.state === "Content") this.arriving += parser.lastContentDelta ?? "";
       else this.arriving = "";
-      this.complete =
-        message !== undefined && this.finished.length > before && endsTurn(token, message);
+      this.complete = message !== undefined && endsTurn(token, message);
     }
   }
 
   /** Records a message the last token finished, if any, and returns it. */
   private takeFinished(parser: StreamableParser): Message | undefined {
-    const count = parser.messages.length;
-    if (count === this.finished.length) return undefined;
-    const message = parser.messages[count - 1];
-    if (message !== undefined) this.finished.push(message);
+    const messages = parser.messages;
+    if (messages.length === this.finishedCount) return undefined;
+    this.finishedCount = messages.length;
+    const message = messages[messages.length - 1];
+    if (message === undefined) return undefined;
+    this.lastFinishedChannel = message.channel;
+    if (message.channel !== undefined) this.finishedText.set(message.channel, messageText(message));
     return message;
   }
 
   /** All text fed so far, minus the held-back tail. */
   get safeText(): string {
-    return this.text.slice(0, this.fed);
+    return this.fedText;
   }
 
   get isComplete(): boolean {
-    return this.complete && this.fed === this.text.length;
-  }
-
-  get messages(): readonly Message[] {
-    return this.finished;
+    return this.complete && this.pending === "";
   }
 
   /** The message still arriving, if its header is done. */
@@ -171,13 +178,12 @@ class TextReader {
   /** The text of the latest message on a channel, the one still arriving included. */
   channelText(channel: string): string | undefined {
     if (this.current?.channel === channel) return this.current.text;
-    const message = [...this.messages].reverse().find((m) => m.channel === channel);
-    return message === undefined ? undefined : messageText(message);
+    return this.finishedText.get(channel);
   }
 
   /** The channel of the message arriving now, or else of the last message read. */
   get lastChannel(): string | undefined {
-    return this.current?.channel ?? this.messages[this.messages.length - 1]?.channel;
+    return this.current?.channel ?? this.lastFinishedChannel;
   }
 }
 
