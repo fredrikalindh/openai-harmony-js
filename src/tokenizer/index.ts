@@ -1,5 +1,6 @@
 import { HarmonyError } from "../errors.js";
 import { decodeLossy, decodeStrict } from "../utf8.js";
+import { bytePairMerge } from "./bpe.js";
 import { O200K_BASE_RANKS } from "./o200k-base-ranks.js";
 
 /** The named special tokens of `o200k_harmony`; ids 200014 to 201088 are `<|reserved_N|>`. */
@@ -87,173 +88,15 @@ function toBinaryString(bytes: Uint8Array): string {
   return out;
 }
 
-function rankOf(bytes: string): number {
-  const rank = loadVocabulary().encoder.get(bytes);
-  if (rank === undefined) {
-    throw new HarmonyError("INVALID_VOCABULARY", "A byte has no rank in the vocabulary");
-  }
-  return rank;
-}
-
-/**
- * Pieces of this many bytes or more merge with a heap; a scan is faster below it. tiktoken
- * (`_byte_pair_merge_large`) and upstream PR #160 use the same cutoff.
- */
-const HEAP_MERGE_MIN_BYTES = 100;
-
-/** Tokens for one pre-tokenized piece, given as a string with one char per byte. */
-function bytePairEncode(piece: string): number[] {
-  const whole = loadVocabulary().encoder.get(piece);
-  if (whole !== undefined) return [whole];
-  return piece.length < HEAP_MERGE_MIN_BYTES ? mergeByScan(piece) : mergeByHeap(piece);
-}
-
-/**
- * tiktoken's byte-pair merge: repeatedly join the adjacent pair with the lowest rank, the
- * leftmost on a tie. Each merge rescans every part, so a piece of n bytes costs O(n²).
- */
-export function mergeByScan(piece: string): number[] {
-  const { encoder } = loadVocabulary();
-  // parts[i] = [start of part i, rank of merging part i with part i + 1]
-  const parts: [number, number][] = [];
-  for (let i = 0; i <= piece.length; i += 1) parts.push([i, Infinity]);
-  const rankAt = (i: number): number => {
-    const start = parts[i]?.[0];
-    const end = parts[i + 2]?.[0];
-    if (start === undefined || end === undefined) return Infinity;
-    return encoder.get(piece.slice(start, end)) ?? Infinity;
-  };
-  parts.forEach((part, i) => (part[1] = rankAt(i)));
-  for (;;) {
-    let best = -1;
-    let bestRank = Infinity;
-    for (let i = 0; i < parts.length - 1; i += 1) {
-      const rank = parts[i]?.[1] ?? Infinity;
-      if (rank < bestRank) {
-        best = i;
-        bestRank = rank;
-      }
-    }
-    if (best === -1) break;
-    parts.splice(best + 1, 1);
-    const merged = parts[best];
-    const previous = parts[best - 1];
-    if (merged !== undefined) merged[1] = rankAt(best);
-    if (previous !== undefined) previous[1] = rankAt(best - 1);
-  }
-  const tokens: number[] = [];
-  for (let i = 0; i < parts.length - 1; i += 1) {
-    tokens.push(rankOf(piece.slice(parts[i]?.[0], parts[i + 1]?.[0])));
-  }
-  return tokens;
-}
-
-const NO_RANK = -1;
-/** A heap entry is rank * 2^32 + start, so the smallest entry is the lowest rank, leftmost. */
-const START_RANGE = 2 ** 32;
-
-/**
- * The same merge as `mergeByScan`, in O(n log n): a port of tiktoken's
- * `_byte_pair_merge_large`. Parts form a linked list by start offset, and a min-heap holds
- * candidate merges. A merge invalidates its neighbours' candidates by changing their
- * `nextRank`, and a popped candidate whose rank no longer matches is skipped.
- */
-export function mergeByHeap(piece: string): number[] {
-  const { encoder } = loadVocabulary();
-  const n = piece.length;
-  // For the part starting at byte i: it ends at end[i], the part after it ends at nextEnd[i],
-  // and the part before it starts at prev[i]. nextRank[i] is the rank of merging it with the
-  // part after it, and rank[i] its own rank once it has merged at least once.
-  const end = new Int32Array(n);
-  const nextEnd = new Int32Array(n);
-  const prev = new Int32Array(n);
-  const nextRank = new Int32Array(n).fill(NO_RANK);
-  const rank = new Int32Array(n).fill(NO_RANK);
-  const at = (array: Int32Array, i: number) => array[i] ?? NO_RANK;
-  const heap = new MinHeap();
-
-  const setNextEnd = (start: number, newNextEnd: number) => {
-    nextEnd[start] = newNextEnd;
-    nextRank[start] = NO_RANK;
-    if (newNextEnd > n) return;
-    const merged = encoder.get(piece.slice(start, newNextEnd));
-    if (merged === undefined) return;
-    nextRank[start] = merged;
-    heap.push(merged * START_RANGE + start);
-  };
-
-  for (let i = 0; i < n; i += 1) {
-    end[i] = i + 1;
-    prev[i] = i - 1;
-    setNextEnd(i, i + 2);
-  }
-  for (let entry = heap.pop(); entry !== undefined; entry = heap.pop()) {
-    const left = entry % START_RANGE;
-    const mergedRank = (entry - left) / START_RANGE;
-    if (mergedRank !== at(nextRank, left)) continue;
-    const right = at(end, left);
-    const rightEnd = at(nextEnd, left);
-    rank[left] = mergedRank;
-    end[left] = rightEnd;
-    setNextEnd(left, at(nextEnd, right));
-    if (rightEnd < n) prev[rightEnd] = left;
-    if (left > 0) setNextEnd(at(prev, left), rightEnd);
-    nextRank[right] = NO_RANK;
-  }
-
-  const tokens: number[] = [];
-  for (let i = 0; i < n; i = at(end, i)) {
-    const merged = at(rank, i);
-    tokens.push(merged === NO_RANK ? rankOf(piece.slice(i, at(end, i))) : merged);
-  }
-  return tokens;
-}
-
-/** A binary min-heap of numbers. */
-class MinHeap {
-  private readonly items: number[] = [];
-
-  push(item: number): void {
-    const { items } = this;
-    let i = items.length;
-    items.push(item);
-    while (i > 0) {
-      const parent = (i - 1) >> 1;
-      const above = items[parent] ?? -Infinity;
-      if (above <= item) break;
-      items[i] = above;
-      i = parent;
-    }
-    items[i] = item;
-  }
-
-  pop(): number | undefined {
-    const { items } = this;
-    const top = items[0];
-    const last = items.pop();
-    if (last === undefined || items.length === 0) return top;
-    let i = 0;
-    for (;;) {
-      const child = 2 * i + 1;
-      if (child >= items.length) break;
-      const left = items[child] ?? Infinity;
-      const right = items[child + 1] ?? Infinity;
-      const smaller = right < left ? child + 1 : child;
-      const value = Math.min(left, right);
-      if (last <= value) break;
-      items[i] = value;
-      i = smaller;
-    }
-    items[i] = last;
-    return top;
-  }
-}
-
 /** Encodes text with no special-token handling: `<|start|>` becomes ordinary text tokens. */
 export function encodeOrdinary(text: string): number[] {
+  const { encoder } = loadVocabulary();
   const tokens: number[] = [];
   for (const match of text.matchAll(PRE_TOKENIZER)) {
-    appendAll(tokens, bytePairEncode(toBinaryString(utf8.encode(match[0]))));
+    const piece = toBinaryString(utf8.encode(match[0]));
+    const whole = encoder.get(piece);
+    if (whole === undefined) appendAll(tokens, bytePairMerge(piece, encoder));
+    else tokens.push(whole);
   }
   return tokens;
 }
