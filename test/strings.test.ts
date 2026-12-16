@@ -199,25 +199,37 @@ describe("HarmonyStreamParser edge cases", () => {
     expect(parser.addContent("al<|message|>x").lastChannelDetected).toBe("final");
   });
 
-  it("costs each chunk time in proportion to its own length, not to the text read before it", () => {
-    const tail = Array.from({ length: 5000 }, (_, i) => " word a < b"[i % 11] ?? "").join("");
-    const streamTailAfter = (prefix: string) => {
+  it("costs each chunk time in proportion to its own length, not to the text or messages read before it", () => {
+    const open = "<|start|>assistant<|channel|>analysis<|message|>";
+    const tail = " word a < b".repeat(900);
+    const longText = `${open}${"lorem ipsum dolor sit amet ".repeat(37_000)}`;
+    const manyMessages = `${open}x<|end|>`.repeat(10_000) + open;
+    const streamTailAfter = (prefix: string, analysisBeforeTail: string) => {
       const parser = new HarmonyStreamParser();
-      parser.addContent(`<|channel|>analysis<|message|>${prefix}`);
+      parser.addContent(prefix);
       const started = performance.now();
       let last = parser.addContent("");
       for (const char of tail) last = parser.addContent(char);
       const elapsed = performance.now() - started;
-      expect(last.currentAnalysis).toBe(prefix + tail);
+      expect(last.currentAnalysis).toBe(analysisBeforeTail + tail);
       return elapsed;
     };
-    const fastest = (prefix: string) => Math.min(streamTailAfter(prefix), streamTailAfter(prefix));
-    streamTailAfter("");
-    const fresh = fastest("");
-    const afterLongText = fastest("lorem ipsum dolor sit amet ".repeat(20_000));
-    // Work that grows with the text read so far makes these chunks several times slower.
-    expect(afterLongText / fresh).toBeLessThan(2.5);
-  }, 30_000);
+    streamTailAfter(open, "");
+    let fresh = Infinity;
+    let afterLongText = Infinity;
+    let afterManyMessages = Infinity;
+    for (let run = 0; run < 3; run += 1) {
+      fresh = Math.min(fresh, streamTailAfter(open, ""));
+      afterLongText = Math.min(
+        afterLongText,
+        streamTailAfter(longText, longText.slice(open.length)),
+      );
+      afterManyMessages = Math.min(afterManyMessages, streamTailAfter(manyMessages, ""));
+    }
+    // Work that grows with what was read so far makes these chunks several times slower.
+    expect(afterLongText / fresh).toBeLessThan(3);
+    expect(afterManyMessages / fresh).toBeLessThan(3);
+  }, 60_000);
 });
 
 describe("parsing completion strings", () => {

@@ -43,6 +43,7 @@
     "formal:record": "bun scripts/formal/tlc.ts",
     "formal:check": "bun scripts/formal/tlc.ts --check",
     "docs:examples": "bash scripts/docs/examples.sh",
+    "bench:stream": "npm run build && node scripts/bench/stream-parser.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepack": "npm run build && npm run test",

@@ -34,6 +34,7 @@ bun run golden:record  # re-records test/golden/cases.jsonl from upstream Python
 bun run fuzz:record    # regenerates test/fuzz/corpus.jsonl from upstream Python (fuzz:check compares)
 bun run formal:record  # model-checks spec/StreamableParser.tla with TLC and rewrites spec/edges.txt (formal:check compares; needs Java 11+)
 bun run docs:examples  # runs every code example in README.md and docs/migration-2.0.md against the packed package (--update rewrites their outputs; needs Node 22.18+)
+bun run bench:stream # times HarmonyStreamParser on a 100k-token reply streamed one character at a time (about 2 s)
 bun run check:ratchets # fails if a ratchet moved the wrong way versus origin/main (or a ref you pass)
 ```
 

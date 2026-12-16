@@ -52,8 +52,11 @@ function disallowedError(token: string): HarmonyError {
 
 /** Upstream Python's `HarmonyEncoding.encode`, including its special-token check. */
 export function encodeText(text: string, options: EncodeOptions = {}): number[] {
-  const allowed = options.allowedSpecial === "all" ? "all" : new Set(options.allowedSpecial);
-  const isAllowed = (token: string) => allowed === "all" || allowed.has(token);
+  let isAllowed = (_token: string) => true;
+  if (options.allowedSpecial !== "all") {
+    const allowed = new Set(options.allowedSpecial);
+    isAllowed = (token) => allowed.has(token);
+  }
   const disallowed = options.disallowedSpecial ?? "all";
   if (disallowed === "all") {
     return encode(text, isAllowed, (token) => {
