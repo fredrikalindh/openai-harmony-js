@@ -261,13 +261,13 @@ describe("HarmonyStreamParser", () => {
     it("handles rapid successive calls", () => {
       const chunks = ["<|", "start|", ">assistant<|c", "hannel|>final<|m", "essage|>Fast<|end|>"];
 
-      let result: StreamParseResult;
+      let result: StreamParseResult | undefined;
       for (const chunk of chunks) {
         result = parser.addContent(chunk);
       }
 
-      expect(result!.currentFinal).toBe("Fast");
-      expect(result!.isComplete).toBe(true);
+      expect(result?.currentFinal).toBe("Fast");
+      expect(result?.isComplete).toBe(true);
     });
 
     it("returns consistent StreamParseResult structure", () => {

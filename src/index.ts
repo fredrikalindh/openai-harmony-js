@@ -240,7 +240,7 @@ export function createParser(): {
         let parsed: unknown;
         try {
           parsed = JSON.parse(argsRaw);
-        } catch (e) {
+        } catch {
           throw new HarmonyError("INVALID_TOOL_ARGS", "Invalid JSON args", {
             token,
             args: argsRaw,
@@ -376,12 +376,7 @@ function findNextDelimiterIndex(input: string, from: number, delims: HarmonyDeli
   ];
   const idxs = indices.filter((x) => x >= 0);
   if (idxs.length === 0) return input.length;
-  let min = idxs[0]!;
-  for (let k = 1; k < idxs.length; k += 1) {
-    const candidate = idxs[k]!;
-    if (candidate < min) min = candidate;
-  }
-  return min;
+  return Math.min(...idxs);
 }
 
 /**
@@ -535,8 +530,10 @@ export type HarmonyEncoding = {
  * Currently only `HARMONY_GPT_OSS` is supported.
  */
 export function loadHarmonyEncoding(name: HarmonyEncodingName): HarmonyEncoding {
-  if (name !== "HARMONY_GPT_OSS") {
-    throw new HarmonyError("UNKNOWN_ENCODING", "Unknown encoding: " + name);
+  // Untyped JavaScript callers can pass any string.
+  const requested: string = name;
+  if (requested !== "HARMONY_GPT_OSS") {
+    throw new HarmonyError("UNKNOWN_ENCODING", "Unknown encoding: " + requested);
   }
   return {
     renderConversationForCompletion(conversation: HarmonyConversation): string[] {
@@ -568,7 +565,7 @@ export type StreamParseResult = {
  * Feed content chunks with `addContent`, inspect the latest state, and call `reset` to reuse.
  */
 export class HarmonyStreamParser {
-  private buffer: string = "";
+  private buffer = "";
   private currentChannel: string | undefined = undefined;
 
   /** Adds content to the internal buffer and returns the latest parse state. */
@@ -652,9 +649,9 @@ export class HarmonyStreamParser {
     }
 
     const isComplete =
-      (this.buffer.match(/<\|start\|>/g) || []).length ===
-        (this.buffer.match(/<\|end\|>/g) || []).length &&
-      (this.buffer.match(/<\|start\|>/g) || []).length > 0;
+      (this.buffer.match(/<\|start\|>/g) ?? []).length ===
+        (this.buffer.match(/<\|end\|>/g) ?? []).length &&
+      (this.buffer.match(/<\|start\|>/g) ?? []).length > 0;
 
     const result: StreamParseResult = {
       isComplete,
@@ -672,57 +669,23 @@ export class HarmonyStreamParser {
   private detectCurrentChannel(): void {
     const matches = [...this.buffer.matchAll(/<\|channel\|>([^<\s]+)/g)];
     if (matches.length > 0) {
-      const last = matches[matches.length - 1]!;
-      const channel = last[1];
+      const channel = matches[matches.length - 1]?.[1];
       if (typeof channel === "string" && channel.length > 0) {
         this.currentChannel = channel;
       }
     }
   }
 
-  private extractCompleteMessages(): string {
-    const completeBlocks: string[] = [];
-    const startPattern = /<\|start\|>/g;
-    const endPattern = /<\|end\|>/g;
-
-    const starts: number[] = [];
-    const ends: number[] = [];
-
-    let m: RegExpExecArray | null;
-    while ((m = startPattern.exec(this.buffer)) !== null) {
-      if (typeof m.index === "number") {
-        starts.push(m.index);
-      }
-    }
-    startPattern.lastIndex = 0;
-    while ((m = endPattern.exec(this.buffer)) !== null) {
-      if (typeof m.index === "number") {
-        ends.push(m.index + m[0].length);
-      }
-    }
-
-    const count = Math.min(starts.length, ends.length);
-    for (let i = 0; i < count; i += 1) {
-      const s = starts[i]!;
-      const e = ends[i]!;
-      if (s < e) {
-        completeBlocks.push(this.buffer.slice(s, e));
-      }
-    }
-
-    return completeBlocks.join("");
-  }
-
   private extractIncompleteContentFromWindow(win: string): string {
     const all = [...win.matchAll(/<\|message\|>/g)];
-    if (all.length === 0) return "";
-    const last = all[all.length - 1]!;
+    const last = all[all.length - 1];
+    if (last === undefined) return "";
     const idxBase = typeof last.index === "number" ? last.index : -1;
     const tokenLength = typeof last[0] === "string" ? last[0].length : 0;
     const idx = idxBase >= 0 ? idxBase + tokenLength : -1;
     if (idx < 0) return "";
     const after = win.slice(idx);
-    const endMatch = after.match(/<\|end\|>/);
+    const endMatch = /<\|end\|>/.exec(after);
     if (endMatch) return "";
     return after.trim();
   }
@@ -746,7 +709,7 @@ export class HarmonyStreamParser {
       String.raw`<\|channel\|>${channel}<\|message\|>(.*?)(?:(?=<\|channel\|>)|<\|end\|>|$)`,
       "gs",
     );
-    let last: string = "";
+    let last = "";
     let m: RegExpExecArray | null;
     while ((m = re.exec(input)) !== null) {
       const text = typeof m[1] === "string" ? m[1].trim() : "";

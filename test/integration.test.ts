@@ -51,10 +51,10 @@ describe("integration tests", () => {
       // Parse back from tokens
       const parsed = parseConversationFromString(tokens.join(""));
       expect(parsed.messages).toHaveLength(3);
-      expect(parsed.messages[2].content).toHaveLength(4);
+      expect(parsed.messages[2]?.content).toHaveLength(4);
 
       // Verify tool call survived round trip
-      const toolCall = parsed.messages[2].content.find((c) => c.type === "tool_call");
+      const toolCall = parsed.messages[2]?.content.find((c) => c.type === "tool_call");
       expect(toolCall).toBeDefined();
       if (toolCall?.type === "tool_call") {
         expect(toolCall.call.namespace).toBe("math");
@@ -94,7 +94,7 @@ describe("integration tests", () => {
       // Test conversation parsing
       const conversation = parseConversationFromString(streamingResponse);
       expect(conversation.messages).toHaveLength(1);
-      expect(conversation.messages[0].role).toBe("assistant");
+      expect(conversation.messages[0]?.role).toBe("assistant");
     });
 
     it("handles multi-turn conversation with reasoning", () => {
@@ -121,11 +121,11 @@ describe("integration tests", () => {
       expect(conversation.messages).toHaveLength(5);
 
       // Verify roles
-      expect(conversation.messages[0].role).toBe("system");
-      expect(conversation.messages[1].role).toBe("user");
-      expect(conversation.messages[2].role).toBe("assistant");
-      expect(conversation.messages[3].role).toBe("user");
-      expect(conversation.messages[4].role).toBe("assistant");
+      expect(conversation.messages[0]?.role).toBe("system");
+      expect(conversation.messages[1]?.role).toBe("user");
+      expect(conversation.messages[2]?.role).toBe("assistant");
+      expect(conversation.messages[3]?.role).toBe("user");
+      expect(conversation.messages[4]?.role).toBe("assistant");
 
       // Test extraction on the full string
       const reasoning = extractReasoningContent(conversationString);
@@ -255,14 +255,14 @@ describe("integration tests", () => {
 
       // 4. Create assistant message from streaming result
       const assistantMessage = Message.fromRoleAndContent("assistant", [
-        { type: "text", channel: "reasoning", text: currentResult?.currentAnalysis || "" },
-        { type: "text", channel: "message", text: currentResult?.currentFinal || "" },
+        { type: "text", channel: "reasoning", text: currentResult?.currentAnalysis ?? "" },
+        { type: "text", channel: "message", text: currentResult?.currentFinal ?? "" },
       ]);
 
       const updatedHistory = Conversation.fromMessages([...history.messages, assistantMessage]);
 
       expect(updatedHistory.messages).toHaveLength(5);
-      expect(updatedHistory.messages[4].role).toBe("assistant");
+      expect(updatedHistory.messages[4]?.role).toBe("assistant");
     });
 
     it("supports tool calling workflow", () => {
@@ -292,7 +292,7 @@ describe("integration tests", () => {
       expect(parsed.messages).toHaveLength(4);
 
       // Verify tool call preserved
-      const toolCall = parsed.messages[1].content.find((c) => c.type === "tool_call");
+      const toolCall = parsed.messages[1]?.content.find((c) => c.type === "tool_call");
       expect(toolCall).toBeDefined();
       if (toolCall?.type === "tool_call") {
         expect(toolCall.call.arguments).toEqual({ x: 15, y: 23 });

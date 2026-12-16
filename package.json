@@ -18,13 +18,15 @@
   "engines": {
     "node": ">=18"
   },
+  "packageManager": "bun@1.4.5",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint . --ext .ts",
-    "lint:fix": "eslint . --ext .ts --fix",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "check:ratchets": "node scripts/check-ratchets.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepack": "npm run build && npm run test",
@@ -57,25 +59,26 @@
   "homepage": "https://github.com/fredrikalindh/openai-harmony-js#readme",
   "author": "Fredrika Lindh",
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@types/node": "^20.11.0",
     "@vitest/coverage-v8": "^1.6.0",
-    "eslint": "^8.57.0",
-    "@typescript-eslint/eslint-plugin": "^6.21.0",
-    "@typescript-eslint/parser": "^6.21.0",
-    "eslint-config-prettier": "^9.1.0",
-    "eslint-plugin-import": "^2.29.1",
-    "eslint-plugin-unused-imports": "^3.1.0",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-import": "^2.32.0",
+    "eslint-plugin-unused-imports": "^4.4.1",
+    "globals": "^17.15.0",
     "husky": "^9.0.11",
     "lint-staged": "^15.2.2",
     "prettier": "^3.3.3",
     "typescript": "^5.4.0",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^1.6.0"
   },
   "lint-staged": {
-    "*.{ts,js,json,md,yml,yaml}": [
+    "*.{ts,js,mjs,json,md,yml,yaml}": [
       "prettier --write"
     ],
-    "*.ts": [
+    "*.{ts,js,mjs}": [
       "eslint --fix"
     ]
   }

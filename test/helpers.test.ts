@@ -111,8 +111,10 @@ describe("helper classes and functions", () => {
     });
 
     it("throws error for unknown encoding", () => {
-      expect(() => loadHarmonyEncoding("UNKNOWN" as any)).toThrow(HarmonyError);
-      expect(() => loadHarmonyEncoding("UNKNOWN" as any)).toThrow(/Unknown encoding/);
+      // @ts-expect-error -- unknown encoding names must also be rejected at runtime
+      expect(() => loadHarmonyEncoding("UNKNOWN")).toThrow(HarmonyError);
+      // @ts-expect-error -- unknown encoding names must also be rejected at runtime
+      expect(() => loadHarmonyEncoding("UNKNOWN")).toThrow(/Unknown encoding/);
     });
 
     it("encoding methods work correctly", () => {
@@ -122,10 +124,10 @@ describe("helper classes and functions", () => {
         messages: [Message.fromRoleAndContent("user", "Hello")],
       };
 
-      const tokens = encoding.renderConversationForCompletion(conversation);
+      const tokens = encoding.renderConversationForCompletion(conversation, "assistant");
       expect(tokens).toEqual(["<|start|>user", "<|message|>", "text:message:Hello", "<|end|>"]);
 
-      const parsed = encoding.parseMessagesFromCompletionTokens(tokens);
+      const parsed = encoding.parseMessagesFromCompletionTokens(tokens, "assistant");
       expect(parsed).toEqual(conversation);
     });
   });
@@ -144,10 +146,10 @@ describe("helper classes and functions", () => {
 
       // Load encoding and render
       const encoding = loadHarmonyEncoding("HARMONY_GPT_OSS");
-      const tokens = encoding.renderConversationForCompletion(conversation);
+      const tokens = encoding.renderConversationForCompletion(conversation, "assistant");
 
       // Parse back
-      const parsed = encoding.parseMessagesFromCompletionTokens(tokens);
+      const parsed = encoding.parseMessagesFromCompletionTokens(tokens, "assistant");
       expect(parsed).toEqual(conversation);
     });
 
@@ -170,11 +172,11 @@ describe("helper classes and functions", () => {
       ]);
 
       const encoding = loadHarmonyEncoding("HARMONY_GPT_OSS");
-      const tokens = encoding.renderConversationForCompletion(conversation);
-      const parsed = encoding.parseMessagesFromCompletionTokens(tokens);
+      const tokens = encoding.renderConversationForCompletion(conversation, "assistant");
+      const parsed = encoding.parseMessagesFromCompletionTokens(tokens, "assistant");
 
-      expect(parsed.messages[1].content).toHaveLength(3);
-      expect(parsed.messages[1].content[1]).toEqual({
+      expect(parsed.messages[1]?.content).toHaveLength(3);
+      expect(parsed.messages[1]?.content[1]).toEqual({
         type: "tool_call",
         channel: "tool",
         call: {
@@ -212,12 +214,12 @@ describe("helper classes and functions", () => {
 
       const conversation = Conversation.fromMessages(messages);
       const encoding = loadHarmonyEncoding("HARMONY_GPT_OSS");
-      const tokens = encoding.renderConversationForCompletion(conversation);
-      const parsed = encoding.parseMessagesFromCompletionTokens(tokens);
+      const tokens = encoding.renderConversationForCompletion(conversation, "assistant");
+      const parsed = encoding.parseMessagesFromCompletionTokens(tokens, "assistant");
 
       expect(parsed.messages).toHaveLength(channels.length);
       for (let i = 0; i < channels.length; i++) {
-        expect(parsed.messages[i].content[0].channel).toBe(channels[i]);
+        expect(parsed.messages[i]?.content[0]?.channel).toBe(channels[i]);
       }
     });
   });

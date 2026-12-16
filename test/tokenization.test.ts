@@ -98,8 +98,8 @@ describe("string tokenization", () => {
       const result = parseConversationFromString(input);
 
       expect(result.messages).toHaveLength(1);
-      expect(result.messages[0].role).toBe("user");
-      expect(result.messages[0].content).toEqual([
+      expect(result.messages[0]?.role).toBe("user");
+      expect(result.messages[0]?.content).toEqual([
         { type: "text", channel: "message", text: "Hello" },
       ]);
     });
@@ -112,16 +112,16 @@ describe("string tokenization", () => {
 
       const result = parseConversationFromString(input);
       expect(result.messages).toHaveLength(3);
-      expect(result.messages[0].role).toBe("system");
-      expect(result.messages[1].role).toBe("user");
-      expect(result.messages[2].role).toBe("assistant");
+      expect(result.messages[0]?.role).toBe("system");
+      expect(result.messages[1]?.role).toBe("user");
+      expect(result.messages[2]?.role).toBe("assistant");
     });
 
     it("parses tool calls from string", () => {
       const input = '<|start|>assistant<|message|>tool:math:add:{"a":1,"b":2}<|end|>';
       const result = parseConversationFromString(input);
 
-      expect(result.messages[0].content[0]).toEqual({
+      expect(result.messages[0]?.content[0]).toEqual({
         type: "tool_call",
         channel: "tool",
         call: {
@@ -141,8 +141,8 @@ describe("string tokenization", () => {
       const input = "<<S>>user<<M>>text:message:Hello<<E>>";
       const result = parseConversationFromString(input, customDelims);
 
-      expect(result.messages[0].role).toBe("user");
-      expect(result.messages[0].content[0]).toEqual({
+      expect(result.messages[0]?.role).toBe("user");
+      expect(result.messages[0]?.content[0]).toEqual({
         type: "text",
         channel: "message",
         text: "Hello",
@@ -180,9 +180,12 @@ describe("string tokenization", () => {
     });
 
     it("handles edge cases", () => {
-      expect(isHarmonyFormat(null as any)).toBe(false);
-      expect(isHarmonyFormat(123 as any)).toBe(false);
-      expect(isHarmonyFormat({} as any)).toBe(false);
+      // @ts-expect-error -- non-string input must also be handled at runtime
+      expect(isHarmonyFormat(null)).toBe(false);
+      // @ts-expect-error -- non-string input must also be handled at runtime
+      expect(isHarmonyFormat(123)).toBe(false);
+      // @ts-expect-error -- non-string input must also be handled at runtime
+      expect(isHarmonyFormat({})).toBe(false);
     });
   });
 });

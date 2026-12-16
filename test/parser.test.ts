@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  HarmonyConversation,
-  HarmonyError,
-  createParser,
-  parseTokens,
-  renderConversation,
-} from "../src/index";
+import type { HarmonyConversation } from "../src/index";
+import { HarmonyError, createParser, parseTokens, renderConversation } from "../src/index";
 
 describe("harmony parser", () => {
   describe("basic parsing", () => {
@@ -58,7 +53,7 @@ describe("harmony parser", () => {
       for (const t of tokens) parser.push(t);
       const result = parser.finish();
       expect(result.messages.length).toBe(1);
-      expect(result.messages[0].role).toBe("user");
+      expect(result.messages[0]?.role).toBe("user");
     });
 
     it("handles multiple channels in a message", () => {
@@ -91,7 +86,7 @@ describe("harmony parser", () => {
         };
         const tokens = renderConversation(convo);
         const parsed = parseTokens(tokens);
-        expect(parsed.messages[0].role).toBe(role);
+        expect(parsed.messages[0]?.role).toBe(role);
       }
     });
 
@@ -108,7 +103,7 @@ describe("harmony parser", () => {
         };
         const tokens = renderConversation(convo);
         const parsed = parseTokens(tokens);
-        expect(parsed.messages[0].content[0]).toEqual({
+        expect(parsed.messages[0]?.content[0]).toEqual({
           type: "text",
           channel,
           text: "test",
