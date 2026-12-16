@@ -15,6 +15,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 # Upstream raises one exception type; the JS package must throw a HarmonyError with this code.
 ERROR_KINDS = [
     (r"Invalid token for decoding", "INVALID_TOKEN"),
+    # Upstream's Python binding rejects a token id that is not an integer or does not fit a u32.
+    (r"out of range integral type conversion attempted", "INVALID_TOKEN"),
+    (r"cannot be interpreted as an integer", "INVALID_TOKEN"),
     (r"disallowed special token", "DISALLOWED_SPECIAL_TOKEN"),
     (r"Invalid utf-8 sequence", "INVALID_UTF8"),
     (r"unexpected tokens remaining in message header", "HEADER_TRAILING_TOKENS"),

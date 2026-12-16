@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkUtf8, decodeLossy } from "../src/utf8";
+import { checkUtf8, decodeLossy, decodeWholeCharacters } from "../src/utf8";
 
 describe("UTF-8 validation", () => {
   it("reports valid, incomplete and invalid bytes as Rust's from_utf8 does", () => {
@@ -20,6 +20,19 @@ describe("UTF-8 validation", () => {
       validUpTo: 0,
       errorLen: 1,
     });
+  });
+
+  it("decodes every whole character, past invalid sequences, keeping only an unfinished one", () => {
+    expect(decodeWholeCharacters([])).toEqual({ pieces: [], rest: [] });
+    expect(decodeWholeCharacters([0x61, 0xff, 0x62, 0xc0, 0xf0, 0x9f])).toEqual({
+      pieces: ["a", "\ufffd", "b", "\ufffd"],
+      rest: [0xf0, 0x9f],
+    });
+    expect(decodeWholeCharacters([0xff, 0xe2, 0x82, 0xac])).toEqual({
+      pieces: ["\ufffd", "\u20ac"],
+      rest: [],
+    });
+    expect(decodeWholeCharacters([0xc3])).toEqual({ pieces: [], rest: [0xc3] });
   });
 
   it("decodes lossily with one U+FFFD per invalid sequence", () => {

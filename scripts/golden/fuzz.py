@@ -8,9 +8,13 @@ and writes test/fuzz/corpus.jsonl in the golden case format (test/golden/run.ts 
 
 Inputs avoid the differences this package records on purpose: recipient "all" (U03), integral
 floats (L01), integer-like property keys (L02), `role:name` headers (U02), and non-strict
-streams that hold more than one message or end inside a header (U05, U06). Unknown header names
-stay in: upstream raises "Unknown role" on some, which this package fixes (U01); the replay
-checks those cases up to that step and that the package reads the header as a tool author.
+streams that hold more than one message or end inside a header (U05, U06). Streams where upstream
+reads a lone `<|constrain|>` header part as the recipient (U10) or meets an unknown id inside
+message content (U12) are left out after recording.
+
+Unknown header names stay in: upstream raises "Unknown role" on some, which this package fixes
+(U01); the replay checks those cases up to that step and that the package reads the header as a
+tool author.
 """
 
 from __future__ import annotations
@@ -248,7 +252,7 @@ def well_formed(r: random.Random) -> list[int]:
     return [*tokens, r.choice(STOPS)]
 
 
-def stream_cases(r: random.Random) -> list[dict[str, Any]]:
+def stream_cases(r: random.Random) -> tuple[dict[str, Any], dict[str, Any]] | None:
     """One token stream, recorded step by step through StreamableParser and as one parse call."""
     strict = r.random() < 0.75
     if strict:
@@ -298,7 +302,29 @@ def stream_cases(r: random.Random) -> list[dict[str, Any]]:
         "args": {"tokens": tokens, "role": role_json, "strict": strict},
     }
     record(parse, lambda: ENC.parse_messages_from_completion_tokens(tokens, role, strict=strict))
-    return [stream, parse]
+    if reads_lone_constrain_as_recipient(steps) or meets_unknown_id_in_content(steps, role):
+        return None
+    return stream, parse
+
+
+# Checked after recording, so the random draws and every other case stay the same.
+def reads_lone_constrain_as_recipient(steps: list[dict[str, Any]]) -> bool:
+    """Upstream read a lone `<|constrain|>` header part as the recipient (fixed here as U10)."""
+    return any(
+        (step["snapshot"]["current_recipient"] or "").startswith("<|constrain|>")
+        and step["snapshot"]["current_content_type"] is None
+        for step in steps
+    )
+
+
+def meets_unknown_id_in_content(steps: list[dict[str, Any]], role: h.Role | None) -> bool:
+    """An unknown id arrived inside message content (fixed here as U12)."""
+    state = "ExpectStart" if role is None else "Header"
+    for step in steps:
+        if step["token"] == UNKNOWN_TOKEN and state == "Content":
+            return True
+        state = step["snapshot"]["state"]
+    return False
 
 
 def build() -> str:
@@ -307,9 +333,11 @@ def build() -> str:
     for i in range(RENDER_CASES):
         cases.append({"id": f"fuzz::render::{i}", **render_case(r)})
     for i in range(STREAM_CASES):
-        stream, parse = stream_cases(r)
-        cases.append({"id": f"fuzz::stream::{i}", **stream})
-        cases.append({"id": f"fuzz::parse::{i}", **parse})
+        pair = stream_cases(r)
+        if pair is not None:
+            stream, parse = pair
+            cases.append({"id": f"fuzz::stream::{i}", **stream})
+            cases.append({"id": f"fuzz::parse::{i}", **parse})
     header = {"fuzz": {"seed": SEED, "package": f"openai-harmony=={version('openai-harmony')}"}}
     return "\n".join(
         json.dumps(item, ensure_ascii=False, separators=(",", ":")) for item in [header, *cases]

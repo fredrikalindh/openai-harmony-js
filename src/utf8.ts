@@ -48,6 +48,26 @@ export function checkUtf8(bytes: readonly number[]): Utf8Check {
   return { kind: "valid" };
 }
 
+/**
+ * Decodes as many bytes as possible: each valid run and each invalid sequence's U+FFFD is its
+ * own piece, and only an incomplete character at the end is left over in `rest`.
+ */
+export function decodeWholeCharacters(bytes: readonly number[]): {
+  pieces: string[];
+  rest: number[];
+} {
+  const pieces: string[] = [];
+  let rest = bytes;
+  for (;;) {
+    const check = checkUtf8(rest);
+    const validEnd = check.kind === "valid" ? rest.length : check.validUpTo;
+    if (validEnd > 0) pieces.push(decodeLossy(rest.slice(0, validEnd)));
+    if (check.kind !== "invalid") return { pieces, rest: rest.slice(validEnd) };
+    pieces.push("\ufffd");
+    rest = rest.slice(validEnd + check.errorLen);
+  }
+}
+
 const lossy = new TextDecoder("utf-8", { ignoreBOM: true });
 const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 

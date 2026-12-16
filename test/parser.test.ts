@@ -213,7 +213,7 @@ describe("HarmonyGptOss parser", () => {
 
     const invalid = parser();
     for (const token of [...head, LONE_F0, ...tokens("a")]) invalid.process(token);
-    expect([invalid.lastContentDelta, invalid.currentContent]).toEqual(["\ufffd", "\ufffd"]);
+    expect([invalid.lastContentDelta, invalid.currentContent]).toEqual(["\ufffda", "\ufffda"]);
     invalid.process(token("<|end|>"));
     expect(invalid.messages[0]?.content).toEqual([expect.objectContaining({ text: "\ufffda" })]);
 
@@ -284,6 +284,76 @@ describe("HarmonyGptOss parser", () => {
       { role: "assistant", name: null, content: [{ type: "text", text: "" }], channel: "final" },
     ]);
     expect(parse("<|start|>", undefined, false)).toEqual([]);
+  });
+
+  it("reads a lone <|constrain|> header part as the content type, not the recipient", () => {
+    const text = '<|start|>assistant<|channel|>final <|constrain|>json<|message|>{"a":1}<|return|>';
+    expect(parse(text)).toEqual([
+      {
+        role: "assistant",
+        name: null,
+        content: [{ type: "text", text: '{"a":1}' }],
+        channel: "final",
+        content_type: "<|constrain|>json",
+      },
+    ]);
+    expect(parse("<|start|>assistant<|constrain|>json<|message|>x<|end|>")[0]).toMatchObject({
+      content_type: "<|constrain|>json",
+    });
+    expect(parse("<|start|>assistant to=functions.f<|message|>x<|end|>")[0]).toMatchObject({
+      recipient: "functions.f",
+    });
+  });
+
+  it("emits the text after an invalid UTF-8 sequence in the same delta", () => {
+    const stream = parser();
+    for (const token of tokens("<|start|>assistant<|message|>")) stream.process(token);
+    const SPACE_AND_LEAD_BYTE = 9552; // " " followed by a byte that starts a character
+    const deltas = [SPACE_AND_LEAD_BYTE, ...enc.encodeOrdinary("Hi")].map(
+      (token) => stream.process(token).lastContentDelta,
+    );
+    expect(deltas).toEqual([" ", "\ufffdHi"]);
+    stream.process(token("<|end|>"));
+    expect(stream.messages[0]?.content).toEqual([expect.objectContaining({ text: " \ufffdHi" })]);
+
+    const twoBad = parser();
+    for (const token of tokens("<|start|>assistant<|message|>")) twoBad.process(token);
+    const leadBytes = [LONE_F0, LONE_F0, ...enc.encodeOrdinary("a")].map(
+      (token) => twoBad.process(token).lastContentDelta,
+    );
+    expect(leadBytes).toEqual([undefined, "\ufffd", "\ufffda"]);
+  });
+
+  it("reads an unknown token id in content as U+FFFD and keeps the rest of the message", () => {
+    const hi = enc.encodeOrdinary("Hi");
+    const body = [...hi, 300_000, ...hi, ...hi];
+    const stream = parser();
+    for (const token of tokens("<|start|>assistant<|message|>")) stream.process(token);
+    const deltas = body.map((token) => stream.process(token).lastContentDelta);
+    expect(deltas).toEqual(["Hi", "\ufffd", "Hi", "Hi"]);
+    stream.process(token("<|end|>"));
+    expect(stream.messages[0]?.content).toEqual([
+      expect.objectContaining({ text: "Hi\ufffdHiHi" }),
+    ]);
+
+    const afterHalfCharacter = parser();
+    for (const token of tokens("<|start|>assistant<|message|>")) afterHalfCharacter.process(token);
+    afterHalfCharacter.process(LONE_F0);
+    expect(afterHalfCharacter.process(300_000).lastContentDelta).toBe("\ufffd\ufffd");
+  });
+
+  it("rejects token ids that are not whole numbers from 0 to 2^32 - 1, changing nothing", () => {
+    const stream = parser();
+    for (const token of tokens("<|start|>assistant<|message|>Hi")) stream.process(token);
+    const before = [stream.tokens, stream.stateData, stream.lastContentDelta];
+    const notIds: unknown[] = [-1, 1.5, 2 ** 32, Number.NaN, Infinity, "12194", null, undefined];
+    for (const value of notIds) {
+      const error = thrown(() => stream.process(value as number));
+      expect([error.code, error.details]).toEqual(["INVALID_TOKEN", { token: value }]);
+    }
+    expect([stream.tokens, stream.stateData, stream.lastContentDelta]).toEqual(before);
+    expect(stream.process(2 ** 32 - 1).lastContentDelta).toBe("\ufffd");
+    expect(thrown(() => enc.parseMessagesFromCompletionTokens([-1])).code).toBe("INVALID_TOKEN");
   });
 
   it("treats only Rust's whitespace as header separators", () => {
