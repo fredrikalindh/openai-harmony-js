@@ -87,6 +87,16 @@ describe("o200k_harmony tokenizer", () => {
     expect(enc.decode([200014, 201088])).toBe("<|reserved_200014|><|reserved_201088|>");
   });
 
+  it("encodes a long run of one character in near-linear time", () => {
+    // One pre-tokenized piece each. The O(n²) scan merge took 5.7 s and 7.2 s on these.
+    for (const run of [" ".repeat(50_000), "a".repeat(50_000)]) {
+      const started = performance.now();
+      const tokens = enc.encodeOrdinary(run);
+      expect(performance.now() - started).toBeLessThan(1000);
+      expect(enc.decode(tokens)).toBe(run);
+    }
+  });
+
   it("reports upstream's stop tokens", () => {
     expect(enc.stopTokens()).toEqual([200002, 200007, 200012]);
     expect(enc.stopTokensForAssistantActions()).toEqual([200002, 200012]);

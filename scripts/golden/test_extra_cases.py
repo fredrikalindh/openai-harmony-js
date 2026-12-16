@@ -7,6 +7,9 @@ recorded as upstream does them, and the JS side marks those cases as divergent.
 
 from __future__ import annotations
 
+import random
+import string
+
 import pytest
 from openai_harmony import (
     Author,
@@ -426,3 +429,15 @@ def test_streaming_every_invalid_utf8_shape():
     for shape in shapes:
         stream(head + [byte_token[b] for b in shape] + end, role=None, strict=True)
     stream(head + [byte_token[0xE2], byte_token[0x82]], role=None, strict=True)
+
+
+def test_long_pieces():
+    """Long runs that pre-tokenize to one piece of 100 bytes or more, where tiktoken switches to its heap merge."""
+    rng = random.Random(160)
+    texts = [" " * 100, " " * 4097, "x" * 1000, "\n" * 513, "é" * 300, "ab" * 150]
+    for alphabet in ("ab", "etaoinshr", string.ascii_lowercase):
+        for _ in range(3):
+            texts.append("".join(rng.choice(alphabet) for _ in range(rng.randrange(100, 1000))))
+    for text in texts:
+        ENC.encode(text, allowed_special="all")
+    ENC.render(Message.from_role_and_content(Role.USER, "before" + " " * 2000 + "after"))

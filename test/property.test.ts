@@ -10,6 +10,8 @@ import {
   StreamableParser,
   loadHarmonyEncoding,
 } from "../src/index";
+import { bytePairMerge } from "../src/tokenizer/bpe";
+import { O200K_BASE_RANKS } from "../src/tokenizer/o200k-base-ranks";
 
 const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
 /** FC_SEED=<seed> replays a failing run with the seed fast-check printed. */
@@ -193,5 +195,72 @@ describe("properties of the renderer and parser", () => {
       RUNS,
     );
     expect(endedFinal).toBeGreaterThan(0);
+  });
+});
+
+/** Rank of each token's bytes, as a string with one char per byte. */
+const RANKS = new Map(O200K_BASE_RANKS.split(" ").map((token, rank) => [atob(token), rank]));
+
+/** The merge 2.0.0 shipped, which rescans every part after each merge: O(n²), but plain. */
+function mergeByScan(piece: string, encoder: Map<string, number>): number[] {
+  // parts[i] = [start of part i, rank of merging part i with part i + 1]
+  const parts: [number, number][] = [];
+  for (let i = 0; i <= piece.length; i += 1) parts.push([i, Infinity]);
+  const rankAt = (i: number): number => {
+    const start = parts[i]?.[0];
+    const end = parts[i + 2]?.[0];
+    if (start === undefined || end === undefined) return Infinity;
+    return encoder.get(piece.slice(start, end)) ?? Infinity;
+  };
+  parts.forEach((part, i) => (part[1] = rankAt(i)));
+  for (;;) {
+    let best = -1;
+    let bestRank = Infinity;
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      const rank = parts[i]?.[1] ?? Infinity;
+      if (rank < bestRank) {
+        best = i;
+        bestRank = rank;
+      }
+    }
+    if (best === -1) break;
+    parts.splice(best + 1, 1);
+    const merged = parts[best];
+    const previous = parts[best - 1];
+    if (merged !== undefined) merged[1] = rankAt(best);
+    if (previous !== undefined) previous[1] = rankAt(best - 1);
+  }
+  return parts
+    .slice(0, -1)
+    .map((part, i) => must(encoder.get(piece.slice(part[0], parts[i + 1]?.[0])), "rank"));
+}
+
+/** Few distinct characters, so long pieces merge deeply, plus raw bytes that merge little. */
+const ALPHABETS = [
+  [" "],
+  [" ", "\n", "\t"],
+  ["a", "b"],
+  ["x"],
+  ["e", "t", "a", "o", "i", "n", " "],
+  ["a", "é", "東", "🎉", " "],
+];
+const pieceBytes = fc.oneof(
+  ...ALPHABETS.map((alphabet) =>
+    fc
+      .array(fc.constantFrom(...alphabet), { minLength: 1, maxLength: 300 })
+      .map((chars) => [...new TextEncoder().encode(chars.join(""))]),
+  ),
+  fc.array(fc.integer({ min: 0, max: 255 }), { minLength: 1, maxLength: 300 }),
+);
+
+describe("properties of the tokenizer", () => {
+  it("merges a piece to the same tokens as the quadratic merge 2.0.0 shipped", () => {
+    fc.assert(
+      fc.property(pieceBytes, (bytes) => {
+        const piece = String.fromCharCode(...bytes);
+        expect(bytePairMerge(piece, RANKS)).toEqual(mergeByScan(piece, RANKS));
+      }),
+      RUNS,
+    );
   });
 });

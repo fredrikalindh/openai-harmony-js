@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: encoding a long run of one character, such as 50,000 spaces, took seconds because the byte-pair merge was quadratic in the run's length. The merge now uses a heap, as tiktoken does for long pieces (upstream PRs #148 and #160), and runs in O(n log n); the tokens are unchanged.
+
 ## 2.0.0
 
 A rebuild around upstream [openai/harmony](https://github.com/openai/harmony) `v0.0.8`: the package renders and parses the real `o200k_harmony` token ids, token for token as upstream does. Breaking for most code; the [migration guide](docs/migration-2.0.md) maps every 1.x API.

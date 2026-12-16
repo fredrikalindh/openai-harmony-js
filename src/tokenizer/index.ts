@@ -1,5 +1,6 @@
 import { HarmonyError } from "../errors.js";
 import { decodeLossy, decodeStrict } from "../utf8.js";
+import { bytePairMerge } from "./bpe.js";
 import { O200K_BASE_RANKS } from "./o200k-base-ranks.js";
 
 /** The named special tokens of `o200k_harmony`; ids 200014 to 201088 are `<|reserved_N|>`. */
@@ -87,54 +88,15 @@ function toBinaryString(bytes: Uint8Array): string {
   return out;
 }
 
-/** tiktoken's byte-pair merge: repeatedly join the adjacent pair with the lowest rank. */
-function bytePairEncode(piece: string, encoder: Map<string, number>): number[] {
-  const whole = encoder.get(piece);
-  if (whole !== undefined) return [whole];
-  // parts[i] = [start of part i, rank of merging part i with part i + 1]
-  const parts: [number, number][] = [];
-  for (let i = 0; i <= piece.length; i += 1) parts.push([i, Infinity]);
-  const rankAt = (i: number): number => {
-    const start = parts[i]?.[0];
-    const end = parts[i + 2]?.[0];
-    if (start === undefined || end === undefined) return Infinity;
-    return encoder.get(piece.slice(start, end)) ?? Infinity;
-  };
-  parts.forEach((part, i) => (part[1] = rankAt(i)));
-  for (;;) {
-    let best = -1;
-    let bestRank = Infinity;
-    for (let i = 0; i < parts.length - 1; i += 1) {
-      const rank = parts[i]?.[1] ?? Infinity;
-      if (rank < bestRank) {
-        best = i;
-        bestRank = rank;
-      }
-    }
-    if (best === -1) break;
-    parts.splice(best + 1, 1);
-    const merged = parts[best];
-    const previous = parts[best - 1];
-    if (merged !== undefined) merged[1] = rankAt(best);
-    if (previous !== undefined) previous[1] = rankAt(best - 1);
-  }
-  const tokens: number[] = [];
-  for (let i = 0; i < parts.length - 1; i += 1) {
-    const rank = encoder.get(piece.slice(parts[i]?.[0], parts[i + 1]?.[0]));
-    if (rank === undefined) {
-      throw new HarmonyError("INVALID_VOCABULARY", "A byte has no rank in the vocabulary");
-    }
-    tokens.push(rank);
-  }
-  return tokens;
-}
-
 /** Encodes text with no special-token handling: `<|start|>` becomes ordinary text tokens. */
 export function encodeOrdinary(text: string): number[] {
   const { encoder } = loadVocabulary();
   const tokens: number[] = [];
   for (const match of text.matchAll(PRE_TOKENIZER)) {
-    appendAll(tokens, bytePairEncode(toBinaryString(utf8.encode(match[0])), encoder));
+    const piece = toBinaryString(utf8.encode(match[0]));
+    const whole = encoder.get(piece);
+    if (whole === undefined) appendAll(tokens, bytePairMerge(piece, encoder));
+    else tokens.push(whole);
   }
   return tokens;
 }
