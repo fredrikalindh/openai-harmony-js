@@ -17,7 +17,7 @@ export function renderReadmeDifferences({ upstream, divergences }: Ledger): stri
   const lines = [
     README_START,
     "",
-    `This package renders and parses token for token as upstream [openai/harmony](${upstream.repository}) \`${upstream.release}\` does. The entries below are the exceptions, and two upstream quirks it matches on purpose. [parity/README.md](parity/README.md) has the full ledger, including JavaScript-only additions such as the string helpers.`,
+    `This package renders and parses token for token as upstream [openai/harmony](${upstream.repository}) \`${upstream.release}\` does. The entries below are the exceptions, and the upstream quirks it matches on purpose. [parity/README.md](parity/README.md) has the full ledger, including JavaScript-only additions such as the string helpers.`,
     "",
   ];
   for (const { title, decisions } of README_GROUPS) {

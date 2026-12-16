@@ -94,6 +94,6 @@ Ratchets only move one way. Raise a ratchet in the same pull request that earns 
 
 - Coverage thresholds in `coverage-thresholds.json` only go up.
 - Parity only improves: gaps and divergences are never deleted, and a closed gap or implemented divergence never goes back to open or planned. So the number of open gaps only shrinks, apart from newly recorded gaps.
-- Golden cases are never deleted unless the pinned upstream tests change, implemented methods stay implemented, and `test/golden/expected-failures.json` only shrinks, apart from cases that are new or newly implemented.
+- Golden cases are never deleted unless the pinned upstream tests change, implemented methods stay implemented, and `test/golden/expected-failures.json` only shrinks, apart from cases that are new or newly implemented, and cases that wait only on `fix` divergences recorded in the same change (an upstream bug fixed here can change upstream's own recorded cases).
 - `scripts/check-ratchets.ts` checks these against the pull request's base commit, and fails if that base ref is missing rather than skipping the check.
 - Lint warnings stay at zero (`--max-warnings 0`).

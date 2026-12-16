@@ -88,6 +88,26 @@ describe("ratchets", () => {
     ]);
   });
 
+  it("let a passing case become an expected failure only for an upstream bug fixed in this change", () => {
+    const base = ledgerFiles({ divergences: [divergence({ decision: "match" })] });
+    const failing = (waitsOn: string[]) =>
+      overriding(
+        ledgerFiles({
+          divergences: [
+            divergence({ decision: "match" }),
+            divergence({ id: "U02" }),
+            divergence({ id: "U03", decision: "match" }),
+          ],
+        }),
+        { "test/golden/expected-failures.json": JSON.stringify({ [ENCODE_2]: waitsOn }) },
+      );
+    expect(checkRatchets(base, failing(["U02"]))).toEqual([]);
+    const rejected = [`golden case ${ENCODE_2} passed on the base and is now an expected failure`];
+    expect(checkRatchets(base, failing(["U01"]))).toEqual(rejected);
+    expect(checkRatchets(base, failing(["U03"]))).toEqual(rejected);
+    expect(checkRatchets(base, failing(["U02", "U01"]))).toEqual(rejected);
+  });
+
   it("allow golden cases to change when the pinned upstream tests change", () => {
     const current = overriding(ledgerFiles(), {
       "test/golden/cases.jsonl": goldenCases(["t::encode@9"], "v0.0.9"),

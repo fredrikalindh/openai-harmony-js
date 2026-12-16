@@ -66,7 +66,7 @@ export const GOLDEN_IMPLEMENTED_FILE = "test/golden/implemented-methods.json";
 type GoldenSnapshot = {
   tests: unknown;
   caseIds: Set<string>;
-  expectedFailures: Set<string>;
+  expectedFailures: Map<string, string[]>;
   implemented: Set<string>;
 };
 
@@ -79,15 +79,29 @@ function goldenSnapshot(read: FileReader): GoldenSnapshot | undefined {
   return {
     tests: (JSON.parse(header ?? "{}") as { upstream?: { tests?: unknown } }).upstream?.tests,
     caseIds: new Set(lines.map((line) => (JSON.parse(line) as { id: string }).id)),
-    expectedFailures: new Set(Object.keys(JSON.parse(expected) as Record<string, unknown>)),
+    expectedFailures: new Map(Object.entries(JSON.parse(expected) as Record<string, string[]>)),
     implemented: new Set(JSON.parse(implemented) as string[]),
   };
+}
+
+/** Divergences with decision `fix` that this change records for the first time. */
+function newlyRecordedFixes(baseRead: FileReader, currentRead: FileReader): Set<string> {
+  const current = parseLedger(currentRead);
+  const base = parseLedger(baseRead);
+  if (!current.ok || !base.ok) return new Set();
+  const before = new Set(base.ledger.divergences.map((d) => d.id));
+  return new Set(
+    current.ledger.divergences
+      .filter((d) => d.decision === "fix" && !before.has(d.id))
+      .map((d) => d.id),
+  );
 }
 
 /**
  * Golden cases are never deleted (unless the pinned upstream tests change), implemented
  * methods are never un-implemented, and the expected-failures list only shrinks, except for
- * cases that are new or whose method is newly implemented in this change.
+ * cases that are new, whose method is newly implemented in this change, or that wait only on
+ * upstream bugs this change records as fixed.
  */
 export function compareGolden(baseRead: FileReader, currentRead: FileReader): string[] {
   const current = goldenSnapshot(currentRead);
@@ -109,10 +123,12 @@ export function compareGolden(baseRead: FileReader, currentRead: FileReader): st
       problems.push(`golden method ${method} was implemented on the base and is not any more`);
     }
   }
-  for (const id of current.expectedFailures) {
+  const newFixes = newlyRecordedFixes(baseRead, currentRead);
+  for (const [id, waitsOn] of current.expectedFailures) {
     const method = id.slice(id.lastIndexOf("::") + 2, id.lastIndexOf("@"));
     const ranOnBase = base.caseIds.has(id) && base.implemented.has(method);
-    if (ranOnBase && !base.expectedFailures.has(id)) {
+    const waitsOnlyOnNewFixes = waitsOn.length > 0 && waitsOn.every((d) => newFixes.has(d));
+    if (ranOnBase && !base.expectedFailures.has(id) && !waitsOnlyOnNewFixes) {
       problems.push(`golden case ${id} passed on the base and is now an expected failure`);
     }
   }
