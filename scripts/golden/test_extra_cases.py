@@ -432,7 +432,7 @@ def test_streaming_every_invalid_utf8_shape():
 
 
 def test_long_pieces():
-    """Long runs that pre-tokenize to a single piece of 100 bytes or more."""
+    """Long runs that pre-tokenize to one piece of 100 bytes or more, where tiktoken switches to its heap merge."""
     rng = random.Random(160)
     texts = [" " * 100, " " * 4097, "x" * 1000, "\n" * 513, "é" * 300, "ab" * 150]
     for alphabet in ("ab", "etaoinshr", string.ascii_lowercase):

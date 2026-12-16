@@ -7,7 +7,8 @@ const START_RANGE = 2 ** 32;
 /**
  * tiktoken's byte-pair merge: repeatedly join the adjacent pair of parts with the lowest
  * rank, the leftmost on a tie. `piece` has one char per byte, and `ranks` maps byte strings
- * to token ids.
+ * to token ids. As in tiktoken, the caller first checks whether the whole piece is a token,
+ * and calls this only when it is not.
  *
  * A port of tiktoken's `_byte_pair_merge_large`, which runs in O(n log n) where a rescan
  * after each merge would be O(n²) on a long run of one character. Parts form a linked list
@@ -43,7 +44,9 @@ export function bytePairMerge(piece: string, ranks: ReadonlyMap<string, number>)
   }
   for (let entry = heap.pop(); entry !== undefined; entry = heap.pop()) {
     const left = entry % START_RANGE;
-    if ((entry - left) / START_RANGE !== at(nextRank, left)) continue;
+    const rank = (entry - left) / START_RANGE;
+    const isStale = rank !== at(nextRank, left);
+    if (isStale) continue;
     const right = at(end, left);
     const rightEnd = at(nextEnd, left);
     end[left] = rightEnd;
