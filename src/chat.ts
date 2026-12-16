@@ -60,6 +60,15 @@ function isOneOf<T extends string>(value: unknown, options: Record<string, T>): 
   return typeof value === "string" && (Object.values(options) as string[]).includes(value);
 }
 
+/** All roles, in the order a conversation usually introduces them. */
+export const AllRoles: readonly Role[] = [
+  Role.SYSTEM,
+  Role.DEVELOPER,
+  Role.USER,
+  Role.ASSISTANT,
+  Role.TOOL,
+];
+
 export function isRole(value: unknown): value is Role {
   return isOneOf(value, Role);
 }

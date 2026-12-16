@@ -4,7 +4,7 @@ Guidance for agents and contributors working on `openai-harmony-js`.
 
 ## Direction
 
-This package is being rewritten as 2.0.0 to mirror upstream [openai/harmony](https://github.com/openai/harmony) (Rust core and Python bindings, reference release `v0.0.8`). The 2.0.0 API works on integer token ids from the `o200k_harmony` vocabulary, which is vendored into this repository: do not add a tokenizer dependency. Custom delimiters go away; the string helpers (`extract*`, `isHarmonyFormat`, `HarmonyStreamParser`) stay, rebuilt on the real tokenizer and parser.
+This package is being rewritten as 2.0.0 to mirror upstream [openai/harmony](https://github.com/openai/harmony) (Rust core and Python bindings, reference release `v0.0.8`). The 2.0.0 API works on integer token ids from the `o200k_harmony` vocabulary, which is vendored into this repository: do not add a tokenizer dependency. Custom delimiters are gone; the text helpers in `src/strings.ts` (`extract*`, `isHarmonyFormat`, `HarmonyStreamParser`, `parseConversationFromString`) are built on the real tokenizer and `StreamableParser`.
 
 ## Vendored vocabulary
 

@@ -72,45 +72,38 @@ console.log(parser.messages, parser.currentChannel, parser.state);
 
 Pass `{ strict: false }` to recover messages whose `<|message|>` token is missing.
 
-### Extracting reasoning/final text from streams
+### Completions that arrive as text
 
-GPT‑OSS models often stream Harmony strings that contain channels like `analysis`, `final`, and `commentary`. Use these helpers to extract text safely at any time:
+Some servers return decoded text rather than token ids. These helpers encode the text with its special tokens and read it with `StreamableParser` in non-strict mode, keeping whatever parsed before malformed text. `HarmonyStreamParser` feeds each chunk to one parser, so a chunk costs time in proportion to its own length. Text is returned as the model wrote it: no stop tokens, no trimming. Text that does not start with `<|start|>` is read as the continuation of an assistant turn.
 
 ```ts
-import { extractReasoningContent, extractFinalContent } from "openai-harmony-js";
+import { extractFinalContent, extractReasoningContent } from "openai-harmony-js";
 
-const streamed = "...<|channel|>analysis<|message|>thinking...<|end|>...";
-const analysis = extractReasoningContent(streamed); // "thinking..."
-const final = extractFinalContent(streamed); // prefers `final`, falls back to `commentary`
+const reply =
+  "<|channel|>analysis<|message|>User asks 2 + 2.<|end|>" +
+  "<|start|>assistant<|channel|>final<|message|>2 + 2 = 4.<|return|>";
+extractReasoningContent(reply); // "User asks 2 + 2."
+extractFinalContent(reply); // "2 + 2 = 4." (falls back to commentary; non-Harmony text comes back unchanged)
 ```
 
-### Incremental string parser (1.x)
-
-Use `HarmonyStreamParser` to accumulate partial chunks and get incremental snapshots (current analysis/final/commentary, last channel, and completeness):
+`HarmonyStreamParser` takes text chunks and reports the latest message of each channel. A reply is complete when it ends a turn: with `<|return|>` or `<|call|>`, or with `<|end|>` after any message but an assistant's analysis or commentary.
 
 ```ts
 import { HarmonyStreamParser } from "openai-harmony-js";
 
 const stream = new HarmonyStreamParser();
-
-// In your streaming loop, call addContent with the latest chunk
-const result1 = stream.addContent("<|start|>assistant<|channel|>analysis<|message|>plan");
-// result1.currentAnalysis === "plan" (partial)
-
-const result2 = stream.addContent(" more<|end|>");
-// result2.currentAnalysis === "plan more"
-// result2.isComplete indicates whether <|start|> and <|end|> counts match
-
-// Access the full buffer if needed
-const full = stream.getBuffer();
+stream.addContent("<|channel|>final<|message|>2 + 2"); // currentFinal "2 + 2", isComplete false
+stream.addContent(" = 4.<|return|>"); // currentFinal "2 + 2 = 4.", isComplete true
 ```
+
+`parseConversationFromString(text)` parses complete text into a `Conversation`, and `tryParseConversationFromString(text)` returns `{ ok: false, error }` instead of throwing.
 
 ### API reference (surface)
 
 - `loadHarmonyEncoding(name)`: the `HarmonyGptOss` encoding, with `render`, `renderConversation`, `renderConversationForCompletion`, `renderConversationForTraining`, `parseMessagesFromCompletionTokens`, `encode`, `encodeOrdinary`, `decode`, `decodeUtf8`, `stopTokens` and `stopTokensForAssistantActions`
 - `StreamableParser(encoding, role?, { strict? })`: `process`, `processEos`, `currentContent`, `currentRole`, `currentChannel`, `currentRecipient`, `currentContentType`, `lastContentDelta`, `messages`, `tokens`, `state` and `stateData`
 - Message model: `Role`, `Author`, `TextContent`, `SystemContent`, `DeveloperContent`, `ToolDescription`, `ToolNamespaceConfig`, `ChannelConfig`, `Message`, `Conversation`
-- String helpers: `isHarmonyFormat(input)`, `extractReasoningContent(input)`, `extractFinalContent(input)`, `extractCommentaryContent(input)` and `HarmonyStreamParser`
+- Text helpers: `isHarmonyFormat`, `extractReasoningContent`, `extractFinalContent`, `extractCommentaryContent`, `HarmonyStreamParser`, `tokenizeCompletionString`, `parseConversationFromString` and `tryParseConversationFromString`
 - Errors: `HarmonyError`, with a `code` such as `EXPECTED_START` or `HEADER_TRAILING_TOKENS`
 
 ### Upstream parity

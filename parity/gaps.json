@@ -283,29 +283,38 @@
       "id": "S03",
       "sentence": "This package's `HarmonyStreamParser` lets stop tokens leak into text (`currentFinal` ends with `<|return|>`) and `isComplete` only compares counts of `<|start|>` and `<|end|>`, so a reply ending in `<|return|>` or `<|call|>` is never complete.",
       "evidence": "seen",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/strings.test.ts > reports replies ending in <|return|> or <|call|> as complete, without the stop token"
+      ]
     },
     {
       "id": "S04",
       "sentence": "This package's `HarmonyStreamParser` trims every segment and joins repeated segments of one channel with a newline, so it changes the model's text.",
       "evidence": "seen",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/strings.test.ts > returns the latest message of each channel, never segments joined together",
+        "test/strings.test.ts > streams chunk by chunk, with text exactly as written and completeness only at the end"
+      ]
     },
     {
       "id": "S05",
       "sentence": "`extractFinalContent` leaves `<|return|>` in the result and trims leading whitespace, which destroys indentation in code answers.",
       "evidence": "seen",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/strings.test.ts > returns final text without the stop token and with whitespace intact"
+      ]
     },
     {
       "id": "S06",
       "sentence": "`isHarmonyFormat` requires `<|channel|>`, so a valid user message string returns `false`.",
       "evidence": "seen",
-      "status": "open",
-      "tests": []
+      "status": "closed",
+      "tests": [
+        "test/strings.test.ts > accepts complete and partial Harmony text, including a plain user message"
+      ]
     },
     {
       "id": "T01",

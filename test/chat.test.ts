@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { loadGolden, type GoldenCase } from "./golden/run";
 import { thrown } from "./harmony-error";
 import {
+  AllRoles,
   Author,
   ChannelConfig,
   Conversation,
@@ -231,5 +232,9 @@ describe("Harmony message model", () => {
     ["text that is not JSON", () => Conversation.fromJson("{")],
   ])("rejects %s", (_label, read) => {
     expect(thrown(read).code).toBe("INVALID_JSON");
+  });
+
+  it("lists every role", () => {
+    expect(AllRoles).toEqual([Role.SYSTEM, Role.DEVELOPER, Role.USER, Role.ASSISTANT, Role.TOOL]);
   });
 });
