@@ -299,7 +299,13 @@ export class StreamableParser {
   }
 
   private parseHeader(headerTokens: readonly number[]): Header {
-    const text = this.encoding.decodeUtf8(headerTokens);
+    let text: string;
+    try {
+      text = this.encoding.decodeUtf8(headerTokens);
+    } catch (error) {
+      // Upstream reports only "could not decode header", for invalid UTF-8 and unknown ids alike.
+      throw new HarmonyError("INVALID_HEADER", "could not decode header", { cause: error });
+    }
     const { author, channel, parts } = parseHeaderStart(text, this.nextRole);
     const { recipient, contentType } = takeRecipientAndType(parts);
     if (parts.length > 0) {

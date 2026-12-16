@@ -121,3 +121,6 @@ jobs:
 
       - name: Re-record the golden cases and compare
         run: python scripts/golden/generate.py --check
+
+      - name: Regenerate the differential fuzz corpus and compare
+        run: python scripts/golden/fuzz.py --check

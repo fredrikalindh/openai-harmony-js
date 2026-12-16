@@ -142,6 +142,49 @@ describe("golden harness", () => {
     expect(failing).toEqual(idsWhere((c) => c.kind === "stream"));
   });
 
+  it("fails a package that still raises an upstream error it claims to fix", () => {
+    const snapshot: Snapshot = {
+      state: "Content",
+      current_role: "tool",
+      current_channel: null,
+      current_recipient: null,
+      current_content_type: null,
+      current_content: "",
+      last_content_delta: null,
+      state_data: null,
+      tokens: [1],
+    };
+    const stream: StreamCase = {
+      id: "planted",
+      kind: "stream",
+      role: null,
+      strict: true,
+      steps: [{ token: 1, error: "Unknown role: x", error_kind: "UNKNOWN_ROLE", snapshot }],
+      messages: [],
+    };
+    const parserThat = (raises: boolean): GoldenSubject => ({
+      methods: {},
+      createParser: () => ({
+        process: () => {
+          if (raises) throw Object.assign(new Error("Unknown role: x"), { code: "UNKNOWN_ROLE" });
+        },
+        processEos: () => undefined,
+        snapshot: () => snapshot,
+        messages: () => [],
+      }),
+    });
+    const options = {
+      fixedUpstreamErrors: {
+        UNKNOWN_ROLE: (s: Snapshot) => (s.current_role === "tool" ? undefined : "not a tool"),
+      },
+    };
+    expect(runCase(stream, parserThat(true), options)).toMatch(
+      /where upstream's UNKNOWN_ROLE is fixed/,
+    );
+    expect(runCase(stream, parserThat(false), options)).toBeUndefined();
+    expect(runCase(stream, parserThat(false))).toMatch(/did not throw/);
+  });
+
   it("reports every case when the package provides nothing", () => {
     expect(failingIds({ methods: {} })).toHaveLength(cases.length);
   });

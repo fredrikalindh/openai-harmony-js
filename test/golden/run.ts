@@ -101,8 +101,8 @@ export type GoldenSubject = {
 
 export const CASES_URL = new URL("./cases.jsonl", import.meta.url);
 
-export function loadGolden(): { header: GoldenHeader; cases: GoldenCase[] } {
-  const [header, ...cases] = readFileSync(CASES_URL, "utf8")
+export function loadGolden(url: URL = CASES_URL): { header: GoldenHeader; cases: GoldenCase[] } {
+  const [header, ...cases] = readFileSync(url, "utf8")
     .trimEnd()
     .split("\n")
     .map((line) => JSON.parse(line) as unknown);
@@ -168,7 +168,15 @@ function runCall(c: CallCase, subject: GoldenSubject): string | undefined {
   return isDeepStrictEqual(result, c.result) ? undefined : describeDifference(c.result, result);
 }
 
-function runStream(c: StreamCase, subject: GoldenSubject): string | undefined {
+export type RunOptions = {
+  /**
+   * Upstream errors this package fixes, by error kind. At a step where upstream raised one, the
+   * package must not throw, the check judges its state, and the comparison ends there.
+   */
+  fixedUpstreamErrors?: Partial<Record<string, (snapshot: Snapshot) => string | undefined>>;
+};
+
+function runStream(c: StreamCase, subject: GoldenSubject, options: RunOptions): string | undefined {
   if (subject.createParser === undefined) return "the streaming parser is not implemented";
   const parser = subject.createParser(c.role, c.strict);
   for (const [i, step] of c.steps.entries()) {
@@ -181,6 +189,14 @@ function runStream(c: StreamCase, subject: GoldenSubject): string | undefined {
     } catch (error) {
       thrown = error;
       threw = true;
+    }
+    const fix =
+      step.error_kind === undefined ? undefined : options.fixedUpstreamErrors?.[step.error_kind];
+    if (fix !== undefined) {
+      if (threw)
+        return `${at}: threw ${codeOf(thrown)} where upstream's ${step.error_kind ?? ""} is fixed`;
+      const problem = fix(parser.snapshot());
+      return problem === undefined ? undefined : `${at}: ${problem}`;
     }
     const errorProblem = compareError(step, thrown, threw);
     if (errorProblem !== undefined) return `${at}: ${errorProblem}`;
@@ -196,6 +212,10 @@ function runStream(c: StreamCase, subject: GoldenSubject): string | undefined {
 }
 
 /** Returns why the package differs from upstream's recording, or undefined when it matches. */
-export function runCase(c: GoldenCase, subject: GoldenSubject): string | undefined {
-  return c.kind === "call" ? runCall(c, subject) : runStream(c, subject);
+export function runCase(
+  c: GoldenCase,
+  subject: GoldenSubject,
+  options: RunOptions = {},
+): string | undefined {
+  return c.kind === "call" ? runCall(c, subject) : runStream(c, subject, options);
 }

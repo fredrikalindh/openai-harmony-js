@@ -14,11 +14,11 @@ import hashlib
 import inspect
 import json
 import os
-import re
 from typing import Any
 
 import openai_harmony as h
 import pytest
+from upstream_cases import classify, snapshot, to_json
 
 RECORDED_METHODS = [
     "render_conversation_for_completion",
@@ -37,23 +37,6 @@ RECORDED_METHODS = [
 # These return a set from a Rust HashSet, so their order is not stable.
 UNORDERED_RESULTS = {"stop_tokens", "stop_tokens_for_assistant_actions"}
 
-# Upstream raises one exception type; the JS package must throw a HarmonyError with this code.
-ERROR_KINDS = [
-    (r"Invalid token for decoding", "INVALID_TOKEN"),
-    (r"disallowed special token", "DISALLOWED_SPECIAL_TOKEN"),
-    (r"Invalid utf-8 sequence", "INVALID_UTF8"),
-    (r"unexpected tokens remaining in message header", "HEADER_TRAILING_TOKENS"),
-    (r"^Unknown role", "UNKNOWN_ROLE"),
-    (r"Unexpected EOS while waiting for message header", "UNEXPECTED_EOS_IN_HEADER"),
-    (r"while expecting start token", "EXPECTED_START"),
-    (r"SystemContent may only appear in system messages", "MISPLACED_SYSTEM_CONTENT"),
-    (r"DeveloperContent may only appear in developer messages", "MISPLACED_DEVELOPER_CONTENT"),
-    (r"Tools should have a name", "TOOL_WITHOUT_NAME"),
-    (r"channel marker present but no channel value", "EMPTY_CHANNEL"),
-    (r"message header did not contain a role", "MISSING_ROLE"),
-    (r"could not decode header", "INVALID_UTF8"),
-]
-
 # Scenarios swallow upstream errors, so an unclassified one is collected and fails the session.
 _unclassified: list[str] = []
 
@@ -62,32 +45,11 @@ _current_test = "unknown"
 
 
 def error_kind(error: Exception) -> str:
-    message = str(error)
-    for pattern, kind in ERROR_KINDS:
-        if re.search(pattern, message):
-            return kind
-    _unclassified.append(message)
-    return "UNCLASSIFIED"
-
-
-def to_json(value: Any) -> Any:
-    if isinstance(value, h.Conversation):
-        return value.to_dict()
-    if isinstance(value, h.Message):
-        return value.to_dict()
-    if isinstance(value, (h.RenderConversationConfig, h.RenderOptions)):
-        return value.model_dump()
-    if isinstance(value, h.Role):
-        return value.value
-    if isinstance(value, (set, frozenset)):
-        return sorted(to_json(v) for v in value)
-    if isinstance(value, (list, tuple)):
-        return [to_json(v) for v in value]
-    if isinstance(value, dict):
-        return {k: to_json(v) for k, v in value.items()}
-    if value is None or isinstance(value, (bool, int, float, str)):
-        return value
-    raise TypeError(f"cannot record value of type {type(value).__name__}")
+    kind = classify(error)
+    if kind is None:
+        _unclassified.append(str(error))
+        return "UNCLASSIFIED"
+    return kind
 
 
 def _add(label: str, inputs: Any, case: dict[str, Any]) -> dict[str, Any] | None:
@@ -123,20 +85,6 @@ def _record_method(name: str) -> None:
         return result
 
     setattr(h.HarmonyEncoding, name, wrapper)
-
-
-def _snapshot(parser: Any) -> dict[str, Any]:
-    return {
-        "state": parser.state.value,
-        "current_role": to_json(parser.current_role),
-        "current_channel": parser.current_channel,
-        "current_recipient": parser.current_recipient,
-        "current_content_type": parser.current_content_type,
-        "current_content": parser.current_content,
-        "last_content_delta": parser.last_content_delta,
-        "state_data": parser.state_data,
-        "tokens": list(parser.tokens),
-    }
 
 
 def _record_streams() -> None:
@@ -178,7 +126,7 @@ def _record_streams() -> None:
             entry["error_kind"] = error_kind(error)
             raise
         finally:
-            entry["snapshot"] = _snapshot(self)
+            entry["snapshot"] = snapshot(self)
             register(self)
         return self
 

@@ -225,7 +225,7 @@ describe("HarmonyGptOss parser", () => {
     expect(thrown(() => parser("nobody" as Role)).code).toBe("UNKNOWN_ROLE");
     const halfCharacter = [...tokens("<|start|>"), PARROT[0] ?? 0, ...tokens("<|message|>")];
     expect(thrown(() => enc.parseMessagesFromCompletionTokens(halfCharacter)).code).toBe(
-      "INVALID_UTF8",
+      "INVALID_HEADER",
     );
   });
 

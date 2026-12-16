@@ -31,6 +31,7 @@ bun run test           # Vitest with coverage thresholds
 bun run build          # emits dist/ from src/ only (tsconfig.build.json)
 bun run parity:render  # validates parity/*.json and regenerates parity/README.md
 bun run golden:record  # re-records test/golden/cases.jsonl from upstream Python (golden:check compares)
+bun run fuzz:record    # regenerates test/fuzz/corpus.jsonl from upstream Python (fuzz:check compares)
 bun run check:ratchets # fails if a ratchet moved the wrong way versus origin/main (or a ref you pass)
 ```
 
@@ -55,6 +56,8 @@ To close a gap, set its `status` to `closed` and list the tests that prove it as
 - `test/golden/expected-failures.json` lists implemented cases that still differ from upstream, each with the open gap or divergence it waits on, written when you see the failure. A listed case that starts matching fails the run until you remove it. Cases tied to a `U` divergence stay listed for good, and the divergence's own tests pin our behavior.
 - Where upstream raised, our code must throw a `HarmonyError` whose `code` equals the case's `error_kind` (the kinds are in `golden_recorder.py`).
 - `test/golden-harness.test.ts` proves the runner catches planted regressions.
+- `scripts/golden/fuzz.py` builds a seeded differential fuzz corpus from upstream (random conversations, tool schemas and token streams) in the same case format; `test/fuzz.test.ts` replays it. Its inputs avoid the recorded divergences except U01: where upstream raises "Unknown role", the replay requires a tool message in progress instead. It shares the error kinds, snapshot and write-or-check code with the recorder in `scripts/golden/upstream_cases.py`. Change the seed or generators only on purpose, and regenerate with `bun run fuzz:record`.
+- `test/property.test.ts` holds fast-check properties: render-then-parse round trips, streaming prefixes agreeing with the final result, and UTF-8 split invariance. A failure prints its seed; `FC_SEED=<seed> bunx vitest run test/property.test.ts` replays it.
 - To add a scenario, write it in `scripts/golden/test_extra_cases.py` and run `bun run golden:record`. Python 3.12 and `pip install -r scripts/golden/requirements.txt` are needed. Where the vocabulary host is blocked, set `TIKTOKEN_ENCODINGS_BASE` to a folder holding `o200k_base.tiktoken`.
 - CI's `differential` job re-records the cases with upstream and fails on any difference. The PR gate itself needs no Python.
 

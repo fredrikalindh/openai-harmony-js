@@ -23,6 +23,8 @@ import tempfile
 from importlib.metadata import version
 from pathlib import Path
 
+from upstream_cases import write_or_check
+
 UPSTREAM_REPO = "https://github.com/openai/harmony"
 UPSTREAM_TAG = f"v{version('openai-harmony')}"
 HERE = Path(__file__).resolve().parent
@@ -72,27 +74,7 @@ def main() -> int:
             )
         rendered = record(upstream)
 
-    if not args.check:
-        CASES_FILE.parent.mkdir(parents=True, exist_ok=True)
-        CASES_FILE.write_text(rendered, encoding="utf-8")
-        print(f"wrote {CASES_FILE.relative_to(REPO_ROOT)}")
-        return 0
-
-    committed = CASES_FILE.read_text(encoding="utf-8") if CASES_FILE.exists() else ""
-    if committed == rendered:
-        print(f"{CASES_FILE.relative_to(REPO_ROOT)} matches upstream")
-        return 0
-    def by_id(text: str) -> dict[str, dict]:
-        return {c["id"]: c for c in map(json.loads, text.rstrip("\n").split("\n")[1:])}
-
-    old, new = by_id(committed), by_id(rendered)
-    changed = sorted(i for i in old.keys() & new.keys() if old[i] != new[i])
-    print(f"{CASES_FILE.relative_to(REPO_ROOT)} differs from upstream:", file=sys.stderr)
-    for label, ids in [("added", sorted(new.keys() - old.keys())), ("removed", sorted(old.keys() - new.keys())), ("changed", changed)]:
-        for case_id in ids:
-            print(f"  {label}: {case_id}", file=sys.stderr)
-    return 1
-
+    return write_or_check(CASES_FILE, rendered, args.check)
 
 if __name__ == "__main__":
     sys.exit(main())
