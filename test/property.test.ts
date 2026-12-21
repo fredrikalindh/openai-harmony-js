@@ -11,6 +11,7 @@ import {
   loadHarmonyEncoding,
 } from "../src/index";
 import { bytePairMerge } from "../src/tokenizer/bpe";
+import { toByteString } from "../src/tokenizer/index";
 import { O200K_BASE_RANKS } from "../src/tokenizer/o200k-base-ranks";
 
 const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
@@ -259,6 +260,17 @@ describe("properties of the tokenizer", () => {
       fc.property(pieceBytes, (bytes) => {
         const piece = String.fromCharCode(...bytes);
         expect(bytePairMerge(piece, RANKS)).toEqual(mergeByScan(piece, RANKS));
+      }),
+      RUNS,
+    );
+  });
+
+  it("spells text as the bytes TextEncoder gives, lone surrogates included", () => {
+    const codeUnits = fc.string({ unit: fc.nat(0xffff).map((unit) => String.fromCharCode(unit)) });
+    fc.assert(
+      fc.property(fc.oneof(fc.string({ unit: "binary" }), codeUnits), (text) => {
+        const bytes = new TextEncoder().encode(text);
+        expect(toByteString(text)).toBe(String.fromCharCode(...bytes));
       }),
       RUNS,
     );

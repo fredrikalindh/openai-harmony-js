@@ -86,9 +86,40 @@ function loadVocabulary(): Vocabulary {
   return vocabulary;
 }
 
-function toBinaryString(bytes: Uint8Array): string {
-  let out = "";
-  for (const byte of bytes) out += String.fromCharCode(byte);
+/**
+ * The UTF-8 bytes of `text` as a string with one char per byte, the form the vocabulary's keys
+ * take. ASCII text is its own byte string. A lone surrogate becomes U+FFFD, as in TextEncoder.
+ */
+export function toByteString(text: string): string {
+  let i = 0;
+  while (i < text.length && text.charCodeAt(i) < 0x80) i += 1;
+  if (i === text.length) return text;
+  const chars = String.fromCharCode;
+  let out = text.slice(0, i);
+  for (; i < text.length; i += 1) {
+    let code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdfff) {
+      const low = text.charCodeAt(i + 1);
+      if (code <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+        code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+        i += 1;
+      } else {
+        code = 0xfffd;
+      }
+    }
+    if (code < 0x80) out += chars(code);
+    else if (code < 0x800) out += chars(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    else if (code < 0x10000) {
+      out += chars(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    } else {
+      out += chars(
+        0xf0 | (code >> 18),
+        0x80 | ((code >> 12) & 0x3f),
+        0x80 | ((code >> 6) & 0x3f),
+        0x80 | (code & 0x3f),
+      );
+    }
+  }
   return out;
 }
 
@@ -96,11 +127,21 @@ function toBinaryString(bytes: Uint8Array): string {
 export function encodeOrdinary(text: string): number[] {
   const { encoder } = loadVocabulary();
   const tokens: number[] = [];
-  for (const match of text.matchAll(PRE_TOKENIZER)) {
-    const piece = toBinaryString(utf8.encode(match[0]));
-    const whole = encoder.get(piece);
-    if (whole === undefined) appendAll(tokens, bytePairMerge(piece, encoder));
-    else tokens.push(whole);
+  // Words recur within a text, so each piece that needs merging is merged once per call.
+  const merged = new Map<string, number[]>();
+  for (const [piece] of text.matchAll(PRE_TOKENIZER)) {
+    const bytes = toByteString(piece);
+    const whole = encoder.get(bytes);
+    if (whole !== undefined) {
+      tokens.push(whole);
+      continue;
+    }
+    let parts = merged.get(bytes);
+    if (parts === undefined) {
+      parts = bytePairMerge(bytes, encoder);
+      merged.set(bytes, parts);
+    }
+    appendAll(tokens, parts);
   }
   return tokens;
 }

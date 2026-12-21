@@ -45,6 +45,7 @@
     "docs:examples": "bash scripts/docs/examples.sh",
     "bench:stream": "npm run build && node scripts/bench/stream-parser.mjs",
     "bench:import": "npm run build && node scripts/bench/import.mjs",
+    "bench:encode": "npm run build && node scripts/bench/encode.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepack": "npm run build && npm run test",
