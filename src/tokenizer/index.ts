@@ -1,5 +1,5 @@
 import { HarmonyError } from "../errors.js";
-import { decodeLossy, decodeStrict } from "../utf8.js";
+import { decodeLossy, decodeStrict, toByteString } from "../utf8.js";
 import { bytePairMerge } from "./bpe.js";
 import { O200K_BASE_RANKS } from "./o200k-base-ranks.js";
 
@@ -86,21 +86,26 @@ function loadVocabulary(): Vocabulary {
   return vocabulary;
 }
 
-function toBinaryString(bytes: Uint8Array): string {
-  let out = "";
-  for (const byte of bytes) out += String.fromCharCode(byte);
-  return out;
-}
-
 /** Encodes text with no special-token handling: `<|start|>` becomes ordinary text tokens. */
 export function encodeOrdinary(text: string): number[] {
   const { encoder } = loadVocabulary();
   const tokens: number[] = [];
-  for (const match of text.matchAll(PRE_TOKENIZER)) {
-    const piece = toBinaryString(utf8.encode(match[0]));
-    const whole = encoder.get(piece);
-    if (whole === undefined) appendAll(tokens, bytePairMerge(piece, encoder));
-    else tokens.push(whole);
+  // Words recur within a text, so each piece that needs merging is merged once per call.
+  let merged: Map<string, number[]> | undefined;
+  for (const [piece] of text.matchAll(PRE_TOKENIZER)) {
+    const bytes = toByteString(piece);
+    const whole = encoder.get(bytes);
+    if (whole !== undefined) {
+      tokens.push(whole);
+      continue;
+    }
+    merged ??= new Map();
+    let parts = merged.get(bytes);
+    if (parts === undefined) {
+      parts = bytePairMerge(bytes, encoder);
+      merged.set(bytes, parts);
+    }
+    appendAll(tokens, parts);
   }
   return tokens;
 }
