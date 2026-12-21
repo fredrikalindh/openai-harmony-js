@@ -42,7 +42,14 @@ export type DivergenceKind = (typeof DIVERGENCE_KINDS)[number];
 export type DivergenceDecision = (typeof DIVERGENCE_DECISIONS)[number];
 export type DivergenceStatus = (typeof DIVERGENCE_STATUSES)[number];
 
-export type UpstreamRef = { repository: string; release: string; commit: string; python: string };
+export type UpstreamRef = {
+  repository: string;
+  release: string;
+  commit: string;
+  python: string;
+  /** Our position, in one sentence, on each open upstream pull request, keyed by its number. */
+  openPulls: Record<string, string>;
+};
 
 export type Gap = {
   id: string;
@@ -90,6 +97,10 @@ function isRecord(value: unknown): value is Raw {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isSentence(value: unknown): boolean {
+  return typeof value === "string" && /\S.*\.$/s.test(value.trim());
+}
+
 function isOneOf<T extends string>(value: unknown, options: readonly T[]): value is T {
   return typeof value === "string" && (options as readonly string[]).includes(value);
 }
@@ -129,8 +140,7 @@ function checkEntry(raw: unknown, where: string, rules: EntryRules, read: FileRe
   const problems: string[] = [];
   if (!rules.idPattern.test(id)) problems.push(`${id}: id must be ${rules.idHint}`);
   for (const field of rules.sentences) {
-    const value = raw[field];
-    if (typeof value !== "string" || !/\S.*\.$/s.test(value.trim())) {
+    if (!isSentence(raw[field])) {
       problems.push(`${id}: ${field} must be one sentence ending with a period`);
     }
   }
@@ -192,6 +202,18 @@ export function parseLedger(read: FileReader): ParseResult {
       problems.push(`${GAPS_FILE}: upstream.${key} must be set`);
     }
   }
+  const openPulls = isRecord(upstream) ? (upstream["openPulls"] ?? {}) : {};
+  if (!isRecord(openPulls)) {
+    problems.push(`${GAPS_FILE}: upstream.openPulls must map upstream PR numbers to our position`);
+  } else {
+    for (const [pr, position] of Object.entries(openPulls)) {
+      if (!/^[1-9]\d*$/.test(pr) || !isSentence(position)) {
+        problems.push(
+          `${GAPS_FILE}: upstream.openPulls "${pr}" must be a PR number with a sentence`,
+        );
+      }
+    }
+  }
 
   const gaps = Array.isArray(gapsFile["gaps"]) ? (gapsFile["gaps"] as unknown[]) : [];
   const divergences = Array.isArray(divergencesFile["divergences"])
@@ -232,7 +254,7 @@ export function parseLedger(read: FileReader): ParseResult {
   return {
     ok: true,
     ledger: {
-      upstream: upstream as UpstreamRef,
+      upstream: { ...(upstream as UpstreamRef), openPulls: openPulls as Record<string, string> },
       gaps: gaps as Gap[],
       divergences: divergences as Divergence[],
     },

@@ -37,7 +37,7 @@ bun run docs:examples  # runs every code example in README.md and docs/migration
 bun run bench:stream # times HarmonyStreamParser on a 100k-token reply streamed one character at a time (about 2 s)
 bun run bench:import # time and memory to import the package in a fresh process (the vocabulary loads on first use, not here)
 bun run check:ratchets # fails if a ratchet moved the wrong way versus origin/main (or a ref you pass)
-bun run upstream:drift # fails if upstream main moved past the ledger's pin or an open upstream PR lacks a position (set GITHUB_TOKEN)
+bun run upstream:drift # fails if upstream main moved past the ledger's pin or its open PRs differ from upstream.openPulls (set GITHUB_TOKEN)
 ```
 
 CI runs these checks on every pull request (the docs examples through `scripts/docs/check-examples.mjs` on Node 22). On Node 18, 20 and 22 it also installs the packed tarball into an empty project, imports it by name and runs the tests.
@@ -49,7 +49,7 @@ CI runs these checks on every pull request (the docs examples through `scripts/d
 - `gaps.json`: one plain-English sentence per gap between upstream and this package, with evidence (`seen` when observed by running code, `code` when found by reading code only) and a status. An id starts with its area's letter: `A` API surface, `R` rendering, `X` parsing, `S` streaming, `T` special tokens, `C` roles and channels, `F` tool schemas, `E` errors.
 - `divergences.json`: deliberate differences: upstream bugs we fix (`U` ids, decision `fix`), upstream quirks we match on purpose (decision `match`), JS-only features (`J` ids), and JS limitations we accept (`L` ids), such as JS numbers not telling `1.0` from `1`.
 - `README.md`: generated from the JSON by `bun run parity:render`; never edit it by hand.
-- `upstream-prs.json`: our position, in one sentence, on each open upstream PR that changes `src/` or `python/` upstream. The weekly `Upstream drift` workflow (`bun run upstream:drift`) fails when upstream `main` moves past the `commit` in `gaps.json`, or when such a PR has no entry. On a failure, record the new PR's position, or follow the Dependabot steps below for new upstream commits.
+- `gaps.json`'s `upstream.openPulls`: our position, in one sentence, on each open upstream PR, keyed by its number. The weekly `Upstream drift` workflow (`bun run upstream:drift`) fails when upstream `main` moves past `upstream.commit`, when an open PR has no entry, or when an entry's PR has closed. On a failure, record or remove the entry, or follow the Dependabot steps below for new upstream commits.
 
 To close a gap, set its `status` to `closed` and list the tests that prove it as `test/<file>.test.ts > <it() or test() title>`, then run `bun run parity:render`. To implement a divergence, set its `status` to `implemented` with the tests that pin our behavior. Record a newly found gap under a new id as `open`.
 

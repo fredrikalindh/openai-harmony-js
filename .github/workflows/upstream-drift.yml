@@ -1,8 +1,8 @@
 name: Upstream drift
 
 # Dependabot only sees new PyPI releases. This also fails when upstream main moves past the
-# ledger's pinned commit, or when an open upstream PR changes mirrored code and
-# parity/upstream-prs.json records no position on it.
+# ledger's pinned commit, or when upstream's open PRs differ from those parity/gaps.json
+# records a position on (upstream.openPulls).
 on:
   schedule:
     - cron: "0 7 * * 1"

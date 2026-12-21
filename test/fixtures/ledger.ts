@@ -6,6 +6,7 @@ export const UPSTREAM = {
   release: "v0.0.8",
   commit: "abd677f",
   python: "openai-harmony==0.0.8",
+  openPulls: { "144": "Same fix as our U10." },
 };
 
 export const PROOF_FILE = "test/proof.test.ts";

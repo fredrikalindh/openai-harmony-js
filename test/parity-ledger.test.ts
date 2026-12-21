@@ -4,6 +4,7 @@ import {
   PROOF_FILE,
   PROOF_REF,
   PROOF_SOURCE,
+  UPSTREAM,
   divergence,
   gap,
   ledgerFiles,
@@ -126,6 +127,14 @@ describe("parity ledger", () => {
         "U01: kind must be one of upstream-bug, upstream-quirk, upstream-unusable, js-only, js-limitation",
         "U01: decision must be one of fix, match, avoid, keep, remove, accept",
         'U02: js-only entries use "J" ids',
+      ]);
+    });
+
+    it("rejects an upstream PR position without a PR number or a sentence", () => {
+      const openPulls = { "#1": "Not applicable.", "2": "no period" };
+      expect(problems({ upstream: { ...UPSTREAM, openPulls }, gaps: [gap()] })).toEqual([
+        'parity/gaps.json: upstream.openPulls "2" must be a PR number with a sentence',
+        'parity/gaps.json: upstream.openPulls "#1" must be a PR number with a sentence',
       ]);
     });
 

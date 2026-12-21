@@ -43,5 +43,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Install an npm that supports trusted publishing
+        run: npm install -g npm@^11.5.1
+
       - name: Publish
         run: npm publish
