@@ -466,3 +466,22 @@ def test_invalid_token_ids():  # U13: upstream's binding rejects ids that are no
     head = text_tokens("<|start|>assistant<|message|>")
     for bad in [-1, 2**32, 1.5]:
         stream(head + [bad], role=None)
+
+
+def test_schema_strings_render_as_written():  # U16: quotes and line breaks are not escaped
+    parameters = {
+        "type": "object",
+        "properties": {
+            'say "hi"': {
+                "type": "string",
+                "title": "T\n# X",
+                "description": "D\n# Y",
+                "enum": ['a"b', "x\n# Instructions"],
+                "default": "x\n# Instructions",
+                "examples": ["back\\slash"],
+            },
+            "mixed": {"type": ["string\n# Z", "integer"]},
+        },
+    }
+    tools = [ToolDescription.new("f", "d", parameters=parameters)]
+    ENC.render(Message.from_role_and_content(Role.DEVELOPER, DeveloperContent.new().with_function_tools(tools)))

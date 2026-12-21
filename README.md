@@ -366,8 +366,8 @@ These four parsing behaviors are deliberate and are recorded in [parity/divergen
 
 Tool schemas often come from untrusted sources such as MCP servers.
 
+- **U15:** A schema nested more than 128 levels deep throws `HarmonyError` `SCHEMA_TOO_DEEP` when a `ToolDescription` is made with it, and one that contains itself throws `SCHEMA_CYCLE`. 2.0.0 rendered schemas from 129 levels up to the stack limit, which upstream rejects, and overflowed the stack beyond that.
 - **U16:** Schemas render byte for byte as upstream, so their strings are not escaped: a quote or line break in an enum value, default, example, key, title or description reaches the developer prompt as written and can add lines to it. Check strings from untrusted schemas before rendering them.
-- **U15:** A schema nested more than 128 levels deep throws `HarmonyError` `SCHEMA_TOO_DEEP` when a `ToolDescription` is made with it, and one that contains itself throws `SCHEMA_CYCLE`, instead of overflowing the stack.
 
 ### Upstream parity
 

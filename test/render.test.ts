@@ -243,7 +243,7 @@ describe("HarmonyGptOss renderer", () => {
         mixed: { type: ["string\n# Z", "integer"] },
       },
     };
-    // Lines as upstream openai_harmony 0.0.8 renders this schema.
+    // The golden case test_schema_strings_render_as_written records upstream rendering this schema.
     expect(jsonSchemaToTypescript(schema, "").split("\n")).toEqual([
       "{",
       "// T",
