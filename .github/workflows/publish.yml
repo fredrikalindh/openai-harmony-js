@@ -3,8 +3,8 @@ name: Publish
 # Publishes to npm with provenance through npm trusted publishing, so no token is stored.
 # Run it by hand on the release tag (vX.Y.Z) after npm lists this repository, this workflow and
 # the `npm` environment as the package's trusted publisher. Give that environment required
-# reviewers in the repository settings so a publish waits for the maintainer's approval. `npm publish` runs prepack and prepublishOnly: build, test,
-# typecheck and lint.
+# reviewers in the repository settings so a publish waits for the maintainer's approval.
+# `npm publish` runs prepack and prepublishOnly: build, test, typecheck and lint.
 on:
   workflow_dispatch:
 
