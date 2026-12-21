@@ -28,7 +28,7 @@ Most code changes in three ways:
 
 ## Imports
 
-The package declares an `exports` map: import from `"openai-harmony-js"` only. Deep imports such as `"openai-harmony-js/dist/index.js"` no longer resolve. The package is ESM; `require("openai-harmony-js")` works only where Node can `require` ES modules (Node 22.12 or later).
+The package declares an `exports` map: import from `"openai-harmony-js"` only. Deep imports such as `"openai-harmony-js/dist/index.js"` no longer resolve. The package is ESM; `require("openai-harmony-js")` works only where Node can `require` ES modules without a flag (Node 20.19 or later in the 20 line, or 22.12 or later).
 
 ## Messages and channels
 

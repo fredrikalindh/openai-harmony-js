@@ -1,0 +1,52 @@
+name: Publish
+
+# Publishes to npm with provenance through npm trusted publishing, so no token is stored.
+# Run it by hand on the release tag (vX.Y.Z) after npm lists this repository, this workflow and
+# the `npm` environment as the package's trusted publisher. Give that environment required
+# reviewers in the repository settings so a publish waits for the maintainer's approval.
+# `npm publish` runs prepack and prepublishOnly: build, test, typecheck and lint.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: npm publish with provenance
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2.0.2
+        with:
+          bun-version-file: package.json
+
+      - name: Check that this run is on the tag for package.json's version
+        run: |
+          expected="refs/tags/v$(node -p 'require("./package.json").version')"
+          if [ "$GITHUB_REF" != "$expected" ]; then
+            echo "Run this workflow on $expected, not $GITHUB_REF" >&2
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install an npm that supports trusted publishing
+        run: npm install -g npm@^11.5.1
+
+      - name: Publish
+        run: npm publish

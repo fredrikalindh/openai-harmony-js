@@ -38,6 +38,7 @@ bun run bench:stream # times HarmonyStreamParser on a 100k-token reply streamed 
 bun run bench:import # time and memory to import the package in a fresh process (the vocabulary loads on first use, not here)
 bun run bench:encode # tokens per second of encodeOrdinary on prose, code and multilingual text, with a hash of the ids
 bun run check:ratchets # fails if a ratchet moved the wrong way versus origin/main (or a ref you pass)
+bun run upstream:drift # fails if upstream main moved past the ledger's pin or its open PRs differ from upstream.openPulls (set GITHUB_TOKEN)
 ```
 
 CI runs these checks on every pull request (the docs examples through `scripts/docs/check-examples.mjs` on Node 22). On Node 18, 20 and 22 it also installs the packed tarball into an empty project, imports it by name and runs the tests.
@@ -49,6 +50,7 @@ CI runs these checks on every pull request (the docs examples through `scripts/d
 - `gaps.json`: one plain-English sentence per gap between upstream and this package, with evidence (`seen` when observed by running code, `code` when found by reading code only) and a status. An id starts with its area's letter: `A` API surface, `R` rendering, `X` parsing, `S` streaming, `T` special tokens, `C` roles and channels, `F` tool schemas, `E` errors.
 - `divergences.json`: deliberate differences: upstream bugs we fix (`U` ids, decision `fix`), upstream quirks we match on purpose (decision `match`), JS-only features (`J` ids), and JS limitations we accept (`L` ids), such as JS numbers not telling `1.0` from `1`.
 - `README.md`: generated from the JSON by `bun run parity:render`; never edit it by hand.
+- `gaps.json`'s `upstream.openPulls`: our position, in one sentence, on each open upstream PR, keyed by its number. The weekly `Upstream drift` workflow (`bun run upstream:drift`) fails when upstream `main` moves past `upstream.commit`, when an open PR has no entry, or when an entry's PR has closed. On a failure, record or remove the entry, or follow the Dependabot steps below for new upstream commits.
 
 To close a gap, set its `status` to `closed` and list the tests that prove it as `test/<file>.test.ts > <it() or test() title>`, then run `bun run parity:render`. To implement a divergence, set its `status` to `implemented` with the tests that pin our behavior. Record a newly found gap under a new id as `open`.
 
@@ -56,7 +58,7 @@ To close a gap, set its `status` to `closed` and list the tests that prove it as
 
 - Every ` ```ts ` block in `README.md` and `docs/migration-2.0.md` is a complete program, followed by a ` ```text ` block with exactly what it prints. CI runs them against the packed package (Node 22). After changing behavior or an example, run `bun run docs:examples --update` and read the new outputs before committing.
 - The README's "Upstream parity" block is generated from `parity/divergences.json`; edit the ledger and run `bun run parity:render`.
-- Record user-facing changes in `CHANGELOG.md`. Publishing to npm and tagging releases need the maintainer's go-ahead.
+- Record user-facing changes in `CHANGELOG.md`. Publishing to npm and tagging releases need the maintainer's go-ahead. The manual `Publish` workflow, run on the release tag, publishes with npm provenance once npm lists it as the package's trusted publisher.
 - Dependabot opens a PR when upstream releases a new `openai-harmony`. On it: update the ledger's `upstream` block in `parity/gaps.json` (a test requires it to match the pin), re-record the golden cases and the fuzz corpus, and work through the differences in the ledger.
 
 ## Formal model of the streaming parser
