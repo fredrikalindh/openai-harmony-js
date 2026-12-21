@@ -8,6 +8,7 @@
 - Fixed: a header such as `<|channel|>final <|constrain|>json` with no recipient parses with content type `<|constrain|>json` and no recipient, instead of that text as the recipient (U10, upstream PR #144).
 - Fixed: after an invalid UTF-8 sequence, the rest of the token's text arrives in the same `lastContentDelta` instead of being held back (U11, upstream PR #162).
 - Fixed: an unknown token id inside a message reads as U+FFFD and the rest of the message is kept, instead of everything after it collapsing into one U+FFFD (U12).
+- Changed: the package no longer ships `.js.map` and `.d.ts.map` files. They pointed at TypeScript sources that the package does not include, so debuggers and editors could not use them.
 - Changed: `StreamableParser.process` throws `HarmonyError` `INVALID_TOKEN` for a value that is not a token id (a non-integer, a negative number, or 2^32 or more) and leaves the parser unchanged, as upstream rejects these, instead of reading it as U+FFFD (U13).
 
 ## 2.0.0

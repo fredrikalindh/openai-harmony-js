@@ -34,6 +34,7 @@
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "check:ratchets": "bun scripts/check-ratchets.ts",
+    "upstream:drift": "bun scripts/upstream-drift.ts",
     "parity:render": "bun scripts/render-parity.ts",
     "golden:record": "python3 scripts/golden/generate.py",
     "vocab:build": "bun scripts/vocab/build.ts",

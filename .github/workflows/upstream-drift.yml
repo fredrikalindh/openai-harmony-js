@@ -1,0 +1,30 @@
+name: Upstream drift
+
+# Dependabot only sees new PyPI releases. This also fails when upstream main moves past the
+# ledger's pinned commit, or when an open upstream PR changes mirrored code and
+# parity/upstream-prs.json records no position on it.
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: Upstream main and open PRs against the ledger
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2.0.2
+        with:
+          bun-version-file: package.json
+
+      - name: Compare upstream with the ledger
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun scripts/upstream-drift.ts

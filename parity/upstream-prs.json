@@ -1,0 +1,32 @@
+{
+  "reviewed": {
+    "167": "Quotes non-identifier property names in tool schemas. Model-visible: mirror once merged.",
+    "166": "Changes union precedence for array items in tool schemas. Model-visible: mirror once merged.",
+    "165": "Same fix as our U09 for absent system fields.",
+    "162": "Same fix as our U11.",
+    "161": "Escapes enum values in tool schemas. Model-visible: mirror once merged; until then a matched quirk under U07.",
+    "160": "Heap-based BPE merge; done here with identical tokens.",
+    "159": "Special-token set rebuild; done here.",
+    "158": "Parser continuations without history, an API addition for servers. Not mirrored unless merged.",
+    "157": "Vocabulary download cache. Not applicable: the vocabulary is vendored.",
+    "156": "wasm32 build. Not applicable.",
+    "155": "Python JSON serialization of content. Not applicable: JSON.stringify of our Message keeps content fields.",
+    "152": "pyo3 update. Not applicable.",
+    "150": "Stack overflow on about 1.3M repeated characters (upstream issue #93). Not applicable: our encode handles that input.",
+    "149": "Rust crate export. Not applicable.",
+    "148": "Heap-based BPE merge; done here with identical tokens.",
+    "147": "Python wheel builds. Not applicable.",
+    "146": "Python wheel builds. Not applicable.",
+    "144": "Same fix as our U10.",
+    "142": "Precomputed start and message token ids; our StreamableParser already does this.",
+    "114": "Changes render order and <|constrain|>. Model-visible: mirror once merged.",
+    "111": "Python GIL release. Not applicable.",
+    "108": "Python pydantic warning. Not applicable.",
+    "100": "wasm32 build. Not applicable.",
+    "97": "Strips duplicate channel markers from malformed headers. Awaiting a product decision (post-2.0 audit item 7).",
+    "96": "Auto-drop analysis from the last final message; we follow upstream's code as U04. Revisit if merged.",
+    "69": "wasm32 build. Not applicable.",
+    "54": "Python keyword argument bug. Not applicable.",
+    "41": "Vocabulary loading race and offline loading. Not applicable: the vocabulary is vendored."
+  }
+}
