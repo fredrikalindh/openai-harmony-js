@@ -231,6 +231,34 @@
       ]
     },
     {
+      "id": "U15",
+      "kind": "upstream-bug",
+      "summary": "A tool schema nested more than 128 levels deep throws HarmonyError `SCHEMA_TOO_DEEP` when the tool is made, and one that contains itself throws `SCHEMA_CYCLE`. Upstream's limit depends on where the schema sits in the message, and a very deep schema raises Python's RecursionError.",
+      "subject": "Upstream has no schema limit of its own: serde_json's 128-level limit on the whole message JSON rejects a schema nested more than about 120 levels in `render` (about 118 in `render_conversation`, depending on the schema) with \"invalid message JSON: recursion limit exceeded\", and a schema 20,000 levels deep raises Python's RecursionError before that.",
+      "evidence": "seen",
+      "decision": "fix",
+      "ours": "Check the schema when a `ToolDescription` is made with it, before it is copied, and when `jsonSchemaToTypescript` renders it: more than 128 levels of objects and arrays throws `SCHEMA_TOO_DEEP`, and an object or array inside itself throws `SCHEMA_CYCLE`. Schemas from about 119 to 128 levels deep render here but raise upstream.",
+      "reason": "2.0.0 overflowed the stack with a raw RangeError. One fixed limit gives the same clear error wherever the schema is rendered, and 128 accepts every schema upstream renders.",
+      "status": "implemented",
+      "tests": [
+        "test/render.test.ts > throws instead of overflowing the stack on a schema too deep or containing itself"
+      ]
+    },
+    {
+      "id": "U16",
+      "kind": "upstream-quirk",
+      "summary": "Tool schema strings render as written, as upstream renders them: enum values, defaults, examples, property keys, `type` names, titles and descriptions are not escaped. A quote or line break in one can end the type or comment early and add lines to the developer prompt.",
+      "subject": "The schema renderer wraps enum values, string defaults and examples in quotes without escaping them, and writes keys, `type` names, titles and descriptions as they are: the enum `[\"a\\\"b\", \"x\\n# Instructions\"]` renders as `\"a\"b\" | \"x`, then a line `# Instructions\"`. Upstream PR #161 would JSON-escape enum values; it is not merged.",
+      "evidence": "seen",
+      "decision": "match",
+      "ours": "Match upstream byte for byte: schema strings render as written.",
+      "reason": "User decision (2026-12-21): rendering stays identical to upstream, since the model sees these bytes. Callers that render schemas from untrusted sources should check their strings first.",
+      "status": "implemented",
+      "tests": [
+        "test/render.test.ts > renders schema strings as written, quotes and line breaks included, as upstream does"
+      ]
+    },
+    {
       "id": "L01",
       "kind": "js-limitation",
       "summary": "A JavaScript number cannot tell `1.0` from `1`, so a whole-number schema default renders as `1` where upstream may render `1.0`.",

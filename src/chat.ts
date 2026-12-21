@@ -100,6 +100,54 @@ export class TextContent {
   }
 }
 
+/**
+ * serde_json's recursion limit. Upstream applies it to the whole message JSON, so it rejects
+ * schemas from about 120 levels; this package applies it to the schema alone (U15).
+ */
+const MAX_SCHEMA_DEPTH = 128;
+
+function schemaTooDeep(): HarmonyError {
+  return new HarmonyError(
+    "SCHEMA_TOO_DEEP",
+    `Tool schema nests objects and arrays more than ${MAX_SCHEMA_DEPTH} levels deep`,
+  );
+}
+
+/**
+ * How many levels of objects and arrays a value nests, given that it sits `depth` levels down.
+ * Throws if it contains itself or reaches past MAX_SCHEMA_DEPTH. Heights are memoized so this
+ * check stays linear when a schema built in JS shares one object in many places; rendering such a
+ * schema still visits each place.
+ */
+function nestingHeight(
+  value: JsonValue,
+  depth: number,
+  open: Set<object>,
+  heights: Map<object, number>,
+): number {
+  if (typeof value !== "object" || value === null) return 0;
+  let height = heights.get(value);
+  if (height === undefined) {
+    if (open.has(value)) throw new HarmonyError("SCHEMA_CYCLE", "Tool schema contains itself");
+    if (depth === MAX_SCHEMA_DEPTH) throw schemaTooDeep();
+    open.add(value);
+    let deepestChild = 0;
+    for (const child of Array.isArray(value) ? value : Object.values(value)) {
+      deepestChild = Math.max(deepestChild, nestingHeight(child, depth + 1, open, heights));
+    }
+    open.delete(value);
+    height = deepestChild + 1;
+    heights.set(value, height);
+  }
+  if (depth + height > MAX_SCHEMA_DEPTH) throw schemaTooDeep();
+  return height;
+}
+
+/** Throws `SCHEMA_CYCLE` or `SCHEMA_TOO_DEEP` for a schema the renderer cannot walk (U15). */
+export function checkSchemaNesting(schema: JsonValue): void {
+  nestingHeight(schema, 0, new Set(), new Map());
+}
+
 export class ToolDescription {
   readonly parameters: JsonObject | undefined;
 
@@ -108,6 +156,7 @@ export class ToolDescription {
     readonly description: string,
     parameters?: JsonObject,
   ) {
+    if (parameters !== undefined) checkSchemaNesting(parameters);
     this.parameters = parameters === undefined ? undefined : structuredClone(parameters);
   }
 

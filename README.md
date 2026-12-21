@@ -344,7 +344,7 @@ true
   - Parsing: `parseMessagesFromCompletionTokens`.
   - Tokens: `encode`, `encodeOrdinary`, `decode`, `decodeUtf8`, `decodeBytes`, `isSpecialToken`, `specialTokens`, `stopTokens`, `stopTokensForAssistantActions`.
   - Limits: `nCtx`, `maxMessageTokens`, `maxActionLength`.
-- `jsonSchemaToTypescript(schema, indent)`: the TypeScript-like text tool parameters render to.
+- `jsonSchemaToTypescript(schema, indent)`: the TypeScript-like text tool parameters render to. It and `ToolDescription` throw `SCHEMA_TOO_DEEP` for a schema nested more than 128 levels and `SCHEMA_CYCLE` for one that contains itself.
 - `StreamableParser(encoding, role?, { strict? })`: `process`, `processEos`, `currentContent`, `currentRole`, `currentChannel`, `currentRecipient`, `currentContentType`, `lastContentDelta`, `messages`, `tokens`, `state` (a `StreamState`) and `stateData`.
 - Message model: `Role`, `AllRoles`, `Author`, `TextContent`, `SystemContent`, `DeveloperContent`, `ReasoningEffort`, `ChannelConfig`, `ToolDescription`, `ToolNamespaceConfig`, `Message`, `Conversation`.
 - Text helpers: `isHarmonyFormat`, `extractReasoningContent`, `extractFinalContent`, `extractCommentaryContent`, `HarmonyStreamParser`, `tokenizeCompletionString`, `parseConversationFromString`, `tryParseConversationFromString`.
@@ -361,6 +361,13 @@ These four parsing behaviors are deliberate and are recorded in [parity/divergen
 - **U11:** After an invalid UTF-8 sequence, the rest of that token's text arrives in the same `lastContentDelta`. Upstream holds it back, so text built from deltas can miss text the finished message has (upstream PR #162).
 - **U12:** An unknown token id inside a message reads as U+FFFD, and the text after it still arrives. Upstream turns the unknown id and everything after it in the message into one U+FFFD.
 - **U13:** `StreamableParser.process` rejects a value that is not a token id (a non-integer, a negative number, or 2^32 or more) with `HarmonyError` `INVALID_TOKEN` and changes nothing. This matches upstream, which rejects the same values; only the error type differs (upstream's Python binding raises `TypeError` or `OverflowError`). 2.0.0 accepted them silently.
+
+### Tool schemas from untrusted sources
+
+Tool schemas often come from untrusted sources such as MCP servers.
+
+- **U15:** A schema nested more than 128 levels deep throws `HarmonyError` `SCHEMA_TOO_DEEP` when a `ToolDescription` is made with it, and one that contains itself throws `SCHEMA_CYCLE`. 2.0.0 rendered schemas from 129 levels up to the stack limit, which upstream rejects, and overflowed the stack beyond that.
+- **U16:** Schemas render byte for byte as upstream, so their strings are not escaped: a quote or line break in an enum value, default, example, key, title or description reaches the developer prompt as written and can add lines to it. Check strings from untrusted schemas before rendering them.
 
 ### Upstream parity
 
@@ -379,12 +386,14 @@ Upstream bugs fixed here:
 - **U10:** A header with a `<|constrain|>` content type and no recipient, such as `final <|constrain|>json`, parses with that content type and no recipient. Upstream reads the content type as the recipient.
 - **U11:** After an invalid UTF-8 sequence, the rest of that token's text arrives in the same `lastContentDelta`. Upstream holds it back, so text built from deltas can miss text the finished message has.
 - **U12:** An unknown token id inside a message reads as U+FFFD, and the text after it still arrives. Upstream turns the unknown id and everything after it in the message into one U+FFFD.
+- **U15:** A tool schema nested more than 128 levels deep throws HarmonyError `SCHEMA_TOO_DEEP` when the tool is made, and one that contains itself throws `SCHEMA_CYCLE`. Upstream's limit depends on where the schema sits in the message, and a very deep schema raises Python's RecursionError.
 
 Upstream quirks matched on purpose:
 
 - **U04:** Rendering drops `analysis` messages only before the first `final` message, as upstream's code does, though upstream's docs describe dropping all earlier reasoning.
 - **U07:** Tool parameter schemas render to upstream's exact TypeScript-like text, quirks included.
 - **U13:** A value that is not a token id, such as -1, 1.5 or 2^32, throws `INVALID_TOKEN` and leaves the parser unchanged, as upstream rejects it. 2.0.0 accepted these values silently and read them as U+FFFD.
+- **U16:** Tool schema strings render as written, as upstream renders them: enum values, defaults, examples, property keys, `type` names, titles and descriptions are not escaped. A quote or line break in one can end the type or comment early and add lines to the developer prompt.
 
 Platform differences:
 

@@ -8,6 +8,7 @@ import type {
   SystemContent,
   ToolNamespaces,
 } from "./chat.js";
+import { checkSchemaNesting } from "./chat.js";
 import { HarmonyError } from "./errors.js";
 import { formattingTokenId } from "./formatting.js";
 import { appendAll, encodeOrdinary } from "./tokenizer/index.js";
@@ -137,7 +138,7 @@ function variantLine(
   description: string | undefined,
   defaultComment: (value: JsonValue, schema: JsonValue) => string,
 ): string {
-  let out = withNullable(jsonSchemaToTypescript(variant, `${indent}   `), variant);
+  let out = withNullable(schemaText(variant, `${indent}   `), variant);
   const trailing: string[] = [];
   if (description !== undefined) trailing.push(description);
   const fallback = get(variant, "default");
@@ -148,9 +149,15 @@ function variantLine(
 
 /**
  * Upstream's JSON Schema to TypeScript-like signature renderer. Its quirks are kept on purpose
- * (divergence U07): model prompts depend on these exact bytes.
+ * (divergence U07): model prompts depend on these exact bytes. A schema nested too deep or
+ * containing itself throws (U15).
  */
 export function jsonSchemaToTypescript(schema: JsonValue, indent: string): string {
+  checkSchemaNesting(schema);
+  return schemaText(schema, indent);
+}
+
+function schemaText(schema: JsonValue, indent: string): string {
   const oneOf = get(schema, "oneOf");
   if (Array.isArray(oneOf)) {
     return oneOf
@@ -187,7 +194,7 @@ export function jsonSchemaToTypescript(schema: JsonValue, indent: string): strin
       return "boolean";
     case "array": {
       const items = get(schema, "items");
-      return items === undefined ? "Array<any>" : `${jsonSchemaToTypescript(items, indent)}[]`;
+      return items === undefined ? "Array<any>" : `${schemaText(items, indent)}[]`;
     }
     default:
       return "any";
@@ -251,7 +258,7 @@ function objectToTypescript(schema: JsonValue, indent: string): string {
       }
 
       out += `${indent}${key}${optional}: `;
-      out += withNullable(jsonSchemaToTypescript(value, `${indent}    `), value);
+      out += withNullable(schemaText(value, `${indent}    `), value);
       out += ",";
       const fallback = get(value, "default");
       if (!hasOneOfKey && fallback !== undefined) {
