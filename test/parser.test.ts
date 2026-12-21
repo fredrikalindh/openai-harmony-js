@@ -203,9 +203,9 @@ describe("HarmonyGptOss parser", () => {
     });
   });
 
-  it("costs each token and each currentContent read time that does not grow with the message so far", () => {
+  it("spends time per token and per currentContent read that does not grow with the message so far", () => {
     const head = tokens("<|start|>assistant<|message|>");
-    const tail = tokens(" word a < b café 😀".repeat(300));
+    const tail = tokens(" word a < b café 😀".repeat(1_500));
     const longContent = tokens("lorem ipsum dolor sit amet ".repeat(20_000));
     const streamTailAfter = (prefix: readonly number[]) => {
       const p = parser();

@@ -46,10 +46,17 @@ type Header = Pick<MessageFields, "author" | "recipient" | "channel" | "contentT
 type State = { kind: "ExpectStart" } | { kind: "Header"; headerTokens: number[] } | ContentState;
 
 /**
- * `pieces` are the decoded runs of content, kept apart because `content_tokens` encodes each one
- * on its own; `text` is all of them joined.
+ * `text` is the content decoded so far. `content_tokens` encodes each decoded run on its own, as
+ * upstream does; `contentTokens` holds the encoded runs and `unencodedPieces` the runs since the
+ * last `stateData` read.
  */
-type ContentState = { kind: "Content"; header: Header; pieces: string[]; text: string };
+type ContentState = {
+  kind: "Content";
+  header: Header;
+  text: string;
+  contentTokens: number[];
+  unencodedPieces: string[];
+};
 
 type Event =
   | { kind: "start"; token: number }
@@ -288,7 +295,13 @@ export class StreamableParser {
         this.currentState = { kind: "ExpectStart" };
         const parsed = this.parseHeader(headerTokens);
         this.nextRole = undefined;
-        this.currentState = { kind: "Content", header: parsed, pieces: [], text: "" };
+        this.currentState = {
+          kind: "Content",
+          header: parsed,
+          text: "",
+          contentTokens: [],
+          unencodedPieces: [],
+        };
         return;
       }
       case "start":
@@ -393,7 +406,7 @@ export class StreamableParser {
     }
     const { pieces, rest } = decodeWholeCharacters([...this.undecodedBytes, ...tokenBytes]);
     const delta = pieces.join("");
-    for (const piece of pieces) state.pieces.push(piece);
+    state.unencodedPieces.push(...pieces);
     state.text += delta;
     this.undecodedBytes = rest;
     this.delta = delta === "" ? undefined : delta;
@@ -445,6 +458,15 @@ export class StreamableParser {
     return this.currentState.kind;
   }
 
+  /** Encodes the runs decoded since the last call and returns a copy of all content tokens. */
+  private encodeNewPieces(state: ContentState): number[] {
+    for (const piece of state.unencodedPieces) {
+      for (const id of this.encoding.encodeOrdinary(piece)) state.contentTokens.push(id);
+    }
+    state.unencodedPieces = [];
+    return [...state.contentTokens];
+  }
+
   get stateData(): StreamStateData {
     const state = this.currentState;
     switch (state.kind) {
@@ -465,9 +487,7 @@ export class StreamableParser {
             channel: channel ?? null,
             content_type: contentType ?? null,
           },
-          // Upstream re-encodes each decoded piece on its own as it arrives; this does the same,
-          // but only when asked.
-          content_tokens: state.pieces.flatMap((piece) => this.encoding.encodeOrdinary(piece)),
+          content_tokens: this.encodeNewPieces(state),
         };
       }
       default:

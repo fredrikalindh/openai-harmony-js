@@ -27,11 +27,13 @@ function streamOnce(tokens, body) {
   let shown = "";
   for (const token of tokens) {
     parser.process(token);
-    shown = parser.currentContent;
+    // The stop token ends the message, and currentContent is "" after it.
+    const content = parser.currentContent;
+    if (content !== "") shown = content;
   }
   parser.processEos();
   const ms = performance.now() - started;
-  return { ms, correct: parser.messages[0]?.content[0]?.text === body && body.startsWith(shown) };
+  return { ms, correct: shown === body && parser.messages[0]?.content[0]?.text === body };
 }
 
 /** Streams the first `wordCount` words, repeating for at least 200 ms, and reports the median. */
