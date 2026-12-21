@@ -21,8 +21,7 @@ export function bytePairMerge(piece: string, ranks: ReadonlyMap<string, number>)
   // For the part starting at byte i: it ends at end[i], the part after it ends at nextEnd[i],
   // the part before it starts at prev[i], and merging it with the part after it has rank
   // nextRank[i], or NO_RANK when that pair is not a token.
-  if (scratch.end.length < n) scratch = newScratch(Math.max(n, 2 * scratch.end.length));
-  const { end, nextEnd, prev, nextRank } = scratch;
+  const { end, nextEnd, prev, nextRank } = n <= SCRATCH_LENGTH ? SCRATCH : newScratch(n);
   const heap = new MinHeap();
 
   const setNextEnd = (start: number, newNextEnd: number) => {
@@ -66,10 +65,12 @@ export function bytePairMerge(piece: string, ranks: ReadonlyMap<string, number>)
 }
 
 /**
- * The merge's working arrays, reused across calls because allocating them per piece was a
- * large share of encoding time. Each call writes every index below its length before reading.
+ * Working arrays reused by merges of pieces up to this length, because allocating them per
+ * piece was a large share of encoding time. Longer pieces are rare and get their own. Each call
+ * writes every index below its length before reading.
  */
-let scratch = newScratch(64);
+const SCRATCH_LENGTH = 256;
+const SCRATCH = newScratch(SCRATCH_LENGTH);
 
 function newScratch(length: number) {
   return {

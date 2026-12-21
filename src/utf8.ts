@@ -80,3 +80,43 @@ export function decodeLossy(bytes: ArrayLike<number>): string {
 export function decodeStrict(bytes: Uint8Array): string {
   return strict.decode(bytes);
 }
+
+/**
+ * The UTF-8 bytes of `text` as a string with one char per byte, the form the tokenizer's
+ * vocabulary keys take. ASCII text is its own byte string. A lone surrogate becomes U+FFFD, as in TextEncoder.
+ */
+export function toByteString(text: string): string {
+  let i = 0;
+  while (i < text.length && text.charCodeAt(i) < 0x80) i += 1;
+  if (i === text.length) return text;
+  let out = text.slice(0, i);
+  for (; i < text.length; i += 1) {
+    let code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdfff) {
+      const low = text.charCodeAt(i + 1);
+      if (code <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+        code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+        i += 1;
+      } else {
+        code = 0xfffd;
+      }
+    }
+    if (code < 0x80) out += String.fromCharCode(code);
+    else if (code < 0x800) out += String.fromCharCode(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    else if (code < 0x10000) {
+      out += String.fromCharCode(
+        0xe0 | (code >> 12),
+        0x80 | ((code >> 6) & 0x3f),
+        0x80 | (code & 0x3f),
+      );
+    } else {
+      out += String.fromCharCode(
+        0xf0 | (code >> 18),
+        0x80 | ((code >> 12) & 0x3f),
+        0x80 | ((code >> 6) & 0x3f),
+        0x80 | (code & 0x3f),
+      );
+    }
+  }
+  return out;
+}

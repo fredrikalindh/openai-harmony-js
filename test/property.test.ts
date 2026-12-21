@@ -11,8 +11,8 @@ import {
   loadHarmonyEncoding,
 } from "../src/index";
 import { bytePairMerge } from "../src/tokenizer/bpe";
-import { toByteString } from "../src/tokenizer/index";
 import { O200K_BASE_RANKS } from "../src/tokenizer/o200k-base-ranks";
+import { toByteString } from "../src/utf8";
 
 const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
 /** FC_SEED=<seed> replays a failing run with the seed fast-check printed. */
