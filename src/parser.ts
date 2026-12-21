@@ -43,10 +43,13 @@ export type StreamStateData =
 
 type Header = Pick<MessageFields, "author" | "recipient" | "channel" | "contentType">;
 
-type State =
-  | { kind: "ExpectStart" }
-  | { kind: "Header"; headerTokens: number[] }
-  | { kind: "Content"; header: Header; contentTokens: number[] };
+type State = { kind: "ExpectStart" } | { kind: "Header"; headerTokens: number[] } | ContentState;
+
+/**
+ * `pieces` are the decoded runs of content, kept apart because `content_tokens` encodes each one
+ * on its own; `text` is all of them joined.
+ */
+type ContentState = { kind: "Content"; header: Header; pieces: string[]; text: string };
 
 type Event =
   | { kind: "start"; token: number }
@@ -250,7 +253,7 @@ export class StreamableParser {
         this.onHeader(state.headerTokens, event);
         return;
       case "Content":
-        this.onContent(state.header, state.contentTokens, event);
+        this.onContent(state, event);
         return;
       default:
         return unreachable(state, "parser state");
@@ -285,7 +288,7 @@ export class StreamableParser {
         this.currentState = { kind: "ExpectStart" };
         const parsed = this.parseHeader(headerTokens);
         this.nextRole = undefined;
-        this.currentState = { kind: "Content", header: parsed, contentTokens: [] };
+        this.currentState = { kind: "Content", header: parsed, pieces: [], text: "" };
         return;
       }
       case "start":
@@ -349,25 +352,24 @@ export class StreamableParser {
     this.nextRole = undefined;
   }
 
-  private onContent(parsed: Header, contentTokens: number[], event: Event): void {
+  private onContent(state: ContentState, event: Event): void {
     switch (event.kind) {
       case "start":
       case "message":
       case "other":
-        this.decodeContentToken(event.token, contentTokens);
+        this.decodeContentToken(event.token, state);
         return;
       case "stop":
       case "eos":
-        this.finishMessage(parsed, contentTokens);
+        this.finishMessage(state);
         return;
       default:
         return unreachable(event, "parser event");
     }
   }
 
-  private finishMessage(parsed: Header, contentTokens: readonly number[]): void {
-    const text = this.encoding.decodeUtf8(contentTokens) + decodeLossy(this.undecodedBytes);
-    this.parsed.push(textMessage(parsed, text));
+  private finishMessage(state: ContentState): void {
+    this.parsed.push(textMessage(state.header, state.text + decodeLossy(this.undecodedBytes)));
     this.currentState = { kind: "ExpectStart" };
     this.delta = undefined;
     this.undecodedBytes = [];
@@ -378,9 +380,9 @@ export class StreamableParser {
    * becomes U+FFFD and decoding goes on past it, so only an incomplete character at the end waits
    * for the next token (divergence U11; upstream holds back everything after the first invalid
    * sequence). An id with no bytes reads as U+FFFD (divergence U12; upstream holds it, and every
-   * token after it, until the message ends). Each piece is re-encoded on its own, as upstream does.
+   * token after it, until the message ends).
    */
-  private decodeContentToken(token: number, contentTokens: number[]): void {
+  private decodeContentToken(token: number, state: ContentState): void {
     let tokenBytes: Uint8Array;
     try {
       tokenBytes = this.encoding.decodeBytes([token]);
@@ -390,10 +392,9 @@ export class StreamableParser {
       tokenBytes = REPLACEMENT_BYTES;
     }
     const { pieces, rest } = decodeWholeCharacters([...this.undecodedBytes, ...tokenBytes]);
-    for (const piece of pieces) {
-      for (const id of this.encoding.encodeOrdinary(piece)) contentTokens.push(id);
-    }
     const delta = pieces.join("");
+    for (const piece of pieces) state.pieces.push(piece);
+    state.text += delta;
     this.undecodedBytes = rest;
     this.delta = delta === "" ? undefined : delta;
   }
@@ -401,7 +402,7 @@ export class StreamableParser {
   /** The text of the message in progress so far. */
   get currentContent(): string {
     const state = this.currentState;
-    return state.kind === "Content" ? this.encoding.decodeUtf8(state.contentTokens) : "";
+    return state.kind === "Content" ? state.text : "";
   }
 
   /** The role of the message in progress, once known. */
@@ -464,7 +465,9 @@ export class StreamableParser {
             channel: channel ?? null,
             content_type: contentType ?? null,
           },
-          content_tokens: [...state.contentTokens],
+          // Upstream re-encodes each decoded piece on its own as it arrives; this does the same,
+          // but only when asked.
+          content_tokens: state.pieces.flatMap((piece) => this.encoding.encodeOrdinary(piece)),
         };
       }
       default:

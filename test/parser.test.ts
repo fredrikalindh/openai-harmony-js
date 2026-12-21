@@ -203,6 +203,36 @@ describe("HarmonyGptOss parser", () => {
     });
   });
 
+  it("costs each token and each currentContent read time that does not grow with the message so far", () => {
+    const head = tokens("<|start|>assistant<|message|>");
+    const tail = tokens(" word a < b café 😀".repeat(300));
+    const longContent = tokens("lorem ipsum dolor sit amet ".repeat(20_000));
+    const streamTailAfter = (prefix: readonly number[]) => {
+      const p = parser();
+      for (const token of [...head, ...prefix]) p.process(token);
+      const before = p.currentContent;
+      const started = performance.now();
+      let shown = "";
+      for (const token of tail) shown = p.process(token).currentContent;
+      const elapsed = performance.now() - started;
+      expect(shown.startsWith(before)).toBe(true);
+      expect(p.processEos().messages[0]?.content[0]).toEqual({
+        type: "text",
+        text: enc.decode([...prefix, ...tail]),
+      });
+      return elapsed;
+    };
+    streamTailAfter([]);
+    let fresh = Infinity;
+    let afterLongContent = Infinity;
+    for (let run = 0; run < 3; run += 1) {
+      fresh = Math.min(fresh, streamTailAfter([]));
+      afterLongContent = Math.min(afterLongContent, streamTailAfter(longContent));
+    }
+    // Decoding or re-encoding the whole message on each token makes these tokens far slower.
+    expect(afterLongContent / fresh).toBeLessThan(3);
+  }, 60_000);
+
   it("buffers UTF-8 split across tokens and replaces invalid bytes", () => {
     const head = tokens("<|start|>assistant<|message|>");
     const split = parser();
