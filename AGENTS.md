@@ -37,6 +37,7 @@ bun run docs:examples  # runs every code example in README.md and docs/migration
 bun run bench:stream # times HarmonyStreamParser on a 100k-token reply streamed one character at a time (about 2 s)
 bun run bench:import # time and memory to import the package in a fresh process (the vocabulary loads on first use, not here)
 bun run bench:encode # tokens per second of encodeOrdinary on prose, code and multilingual text, with a hash of the ids
+bun run bench:tokens # time per token of StreamableParser reading currentContent after every token, at 2.4k to 40k tokens (about 2 s)
 bun run check:ratchets # fails if a ratchet moved the wrong way versus origin/main (or a ref you pass)
 bun run upstream:drift # fails if upstream main moved past the ledger's pin or its open PRs differ from upstream.openPulls (set GITHUB_TOKEN)
 ```

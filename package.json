@@ -47,6 +47,7 @@
     "bench:stream": "npm run build && node scripts/bench/stream-parser.mjs",
     "bench:import": "npm run build && node scripts/bench/import.mjs",
     "bench:encode": "npm run build && node scripts/bench/encode.mjs",
+    "bench:tokens": "npm run build && node scripts/bench/token-parser.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepack": "npm run build && npm run test",
