@@ -12,6 +12,7 @@
 - Fixed: an unknown token id inside a message reads as U+FFFD and the rest of the message is kept, instead of everything after it collapsing into one U+FFFD (U12).
 - Changed: the package no longer ships `.js.map` and `.d.ts.map` files. They pointed at TypeScript sources that the package does not include, so debuggers and editors could not use them.
 - Changed: `StreamableParser.process` throws `HarmonyError` `INVALID_TOKEN` for a value that is not a token id (a non-integer, a negative number, or 2^32 or more) and leaves the parser unchanged, as upstream rejects these, instead of reading it as U+FFFD (U13).
+- Fixed: a tool schema nested more than 128 levels deep throws `HarmonyError` `SCHEMA_TOO_DEEP`, and one that contains itself throws `SCHEMA_CYCLE`, when a `ToolDescription` is made with it or `jsonSchemaToTypescript` renders it, instead of a `RangeError` from overflowing the stack (U15). Making a `ToolDescription` with a cyclic schema used to succeed.
 
 ## 2.0.0
 

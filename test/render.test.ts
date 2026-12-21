@@ -16,6 +16,7 @@ import {
   jsonSchemaToTypescript,
   loadHarmonyEncoding,
 } from "../src/index";
+import type { JsonObject, JsonValue } from "../src/index";
 
 const enc = loadHarmonyEncoding(HarmonyEncodingName.HARMONY_GPT_OSS);
 const expectedFailures = JSON.parse(
@@ -225,6 +226,68 @@ describe("HarmonyGptOss renderer", () => {
       properties: { b: { type: "string" }, "10": { type: "string" } },
     };
     expect(jsonSchemaToTypescript(schema, "")).toBe("{\n10?: string,\nb?: string,\n}");
+  });
+
+  it("renders schema strings as written, quotes and line breaks included, as upstream does", () => {
+    const schema = {
+      type: "object",
+      properties: {
+        'say "hi"': {
+          type: "string",
+          title: "T\n# X",
+          description: "D\n# Y",
+          enum: ['a"b', "x\n# Instructions"],
+          default: "x\n# Instructions",
+          examples: ["back\\slash"],
+        },
+        mixed: { type: ["string\n# Z", "integer"] },
+      },
+    };
+    // Lines as upstream openai_harmony 0.0.8 renders this schema.
+    expect(jsonSchemaToTypescript(schema, "").split("\n")).toEqual([
+      "{",
+      "// T",
+      "# X",
+      "//",
+      "// D",
+      "# Y",
+      "// Examples:",
+      String.raw`// - "back\slash"`,
+      'say "hi"?: "a"b" | "x',
+      '# Instructions", // default: x',
+      "# Instructions",
+      "mixed?: string",
+      "# Z | number,",
+      "}",
+    ]);
+  });
+
+  it("throws instead of overflowing the stack on a schema too deep or containing itself", () => {
+    const nest = (levels: number, inner: JsonObject = { type: "string" }): JsonObject => {
+      let schema = inner;
+      for (let i = 1; i < levels; i += 1) schema = { type: "array", items: schema };
+      return schema;
+    };
+    expect(jsonSchemaToTypescript(nest(128), "")).toBe(`string${"[]".repeat(127)}`);
+    expect(thrown(() => jsonSchemaToTypescript(nest(129), "")).code).toBe("SCHEMA_TOO_DEEP");
+    expect(thrown(() => jsonSchemaToTypescript(nest(20_000), "")).code).toBe("SCHEMA_TOO_DEEP");
+
+    // One object shared in many places is checked once, and again wherever it sits deeper.
+    let shared: JsonValue = { x: 1 };
+    for (let i = 0; i < 60; i += 1) shared = { a: shared, b: shared };
+    expect(jsonSchemaToTypescript({ type: "string", "x-meta": shared }, "")).toBe("string");
+    const chain = nest(100);
+    const reused = { type: "object", properties: { near: chain, far: nest(30, chain) } };
+    expect(thrown(() => jsonSchemaToTypescript(reused, "")).code).toBe("SCHEMA_TOO_DEEP");
+
+    const cyclic: JsonObject = { type: "object" };
+    cyclic["properties"] = { self: cyclic, again: cyclic };
+    expect(thrown(() => jsonSchemaToTypescript(cyclic, "")).code).toBe("SCHEMA_CYCLE");
+
+    // A tool copies its schema when made, so it checks there, before the copy can overflow.
+    const tool = (parameters: JsonObject) => () => ToolDescription.new("f", "d", parameters);
+    expect(thrown(tool(nest(20_000))).code).toBe("SCHEMA_TOO_DEEP");
+    expect(thrown(tool(cyclic)).code).toBe("SCHEMA_CYCLE");
   });
 
   it("renders a message longer than maxMessageTokens without exceeding engine limits", () => {
